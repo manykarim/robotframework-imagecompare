@@ -23,7 +23,7 @@ A working prototype (`docs/proposal/prototype/`, ~690 lines, runtime dependencie
 | Installs on Python 3.12+ | **No**: no published version resolves from wheels | Yes (tested on 3.13) |
 | Runtime dependency packages | 12 (incl. scikit-image, scipy, networkx, pillow, imageio, tifffile, imutils) | **3** (opencv-python-headless, numpy, robotframework) |
 | site-packages size (fresh venv) | 424 MB | 242 MB |
-| Expected-behaviour suite (18 tests) | 3 pass | **18 pass** |
+| Expected-behaviour suite (19 tests) | 4 pass | **19 pass** |
 | Original acceptance suite (4 tests) | 4 pass | 4 pass (no behaviour change) |
 | SSIM score vs today | n/a | identical (max abs. diff 1.3e-13) |
 | Identical images, 450 px / A4@200 dpi | 39.5 ms / 868 ms | **4.5 ms / 74 ms** |
@@ -43,7 +43,7 @@ Top recommendations:
 
 * Read all of ImageCompare (`imagecompare.py`, `CompareImage.py`, tests, packaging) and the image-relevant parts of DocTest: `VisualTest.py` (4,343 lines), `DocumentRepresentation.py`, `IgnoreAreaManager.py`, `ReferencePromotion.py`, `ResultWriter.py`, `config.py`. Also its unit tests (`test_pixel_tolerance.py`, `test_masks.py`, …), OpenSpec specs (`comparison-correctness`, `comparison-performance`, `template-detection-config`, …) and the git history (103 commits, including *eliminate silent false-PASS paths*, *fix #140/#127/#98*, *dependency hygiene*, *web visual testing*).
 * Reproduced every suspected defect with a Robot suite against the real library, not by reading code alone.
-* Built a prototype and checked it against the original acceptance tests, an 18-test expected-behaviour suite, a 14-variant browser-rendering matrix (headless Chromium via Playwright) and benchmarks. OpenCV-dependent results were checked on both OpenCV 4.14 and 5.1.
+* Built a prototype and checked it against the original acceptance tests, a 19-test expected-behaviour suite, a 14-variant browser-rendering matrix (headless Chromium via Playwright) and benchmarks. OpenCV-dependent results were checked on both OpenCV 4.14 and 5.1.
 
 Environment: Linux, Python 3.13.18, NumPy 2.5.5, scikit-image 0.26.0, OpenCV 5.1.0 / 4.14.0, Robot Framework 7.5.1.
 
@@ -105,7 +105,7 @@ Repro: `experiments/expected_behaviour.robot` (E-ids), plus the snippets noted.
 
 | DocTest feature | Reduced form for ImageCompare |
 |---|---|
-| `move_tolerance` with template/ORB/SIFT/text fallback chain (~1,300 lines) | Template matching only (prototype: ~20 lines in `diff.find_moved_distance`). Verified: a 2 px layout shift passes with `move_tolerance=3` and fails with `1` (E14/E15). |
+| `move_tolerance` with template/ORB/SIFT/text fallback chain (~1,300 lines) | Template matching only (prototype: ~20 lines in `diff.find_moved_distance`). Verified: a 2 px layout shift passes with `move_tolerance=3` and fails with `1` (E14/E15). **Plus a residual check DocTest lacks:** after finding the best offset, the reference patch must match the candidate patch there (≤ 1% of pixels with colour difference > 20). Without it, a UI element whose fill or border changes in place matches at offset 0 and passes as "moved 0.00 px". This happens in DocTest 0.36.0 (#49, §8) and happened in the first prototype. Measured residuals: a true 2 px shift leaves 0.2%, style changes leave 13–87% (E19). |
 | `Image Should Contain Template` (template/SIFT/ORB, crop args) | Template matching only, returning `{pt1, pt2, confidence}`. Keep the `tpl_crop_*` arguments for parity. |
 | `result_json` sidecars (`DOCTEST_RESULT:` + JSON in `doctest_results/`) | **Optional, phase 3.** Writing the same schema-v1 sidecar (stdlib `json` only) would let ImageCompare users use the DocTest review dashboard. |
 | `watermark_file` | Optional, low priority; masks cover most cases. |
@@ -175,9 +175,9 @@ All scripts are in `docs/proposal/experiments/` (`./run_all.sh` regenerates ever
 ### 6.1 E1: SSIM equivalence
 See §5.1.
 
-### 6.2 E2: Behaviour suite (`expected_behaviour.robot`, 18 tests)
+### 6.2 E2: Behaviour suite (`expected_behaviour.robot`, 19 tests)
 
-Current release: **3 passed / 15 failed** (failures: D2, D3, D4, D5, D6, D7, D8, D9, D10, D12, plus missing features: pixel budget, move tolerance, template search). Prototype: **18 / 18 passed**. The original `atest/Compare.robot` passes unchanged on the prototype (4/4).
+Current release: **4 passed / 15 failed** (failures: D2, D3, D4, D5, D6, D7, D8, D9, D10, D12, plus missing features: pixel budget, move tolerance, template search). Prototype: **19 / 19 passed**. (E19, a style change under `move_tolerance`, passes on the current release only because it has no movement tolerance at all.) The original `atest/Compare.robot` passes unchanged on the prototype (4/4).
 
 ### 6.3 E3: Can tolerances separate rendering noise from real changes?
 
@@ -291,6 +291,7 @@ Failure message unchanged: `The compared images are different.` (or the dimensio
 | **scikit-image is used only for SSIM** | `DocumentRepresentation.py:9` | §5.1: drops scipy/networkx/pillow/imageio/tifffile and the `scikit-image>=0.27.0rc1` workaround for 3.15 |
 | **`opencv<5` pin hides an exact-match float issue** | `image_should_contain_template` (`min_val <= threshold`) | Add an epsilon; the cap can then be re-evaluated |
 | **`ignore_antialiasing` + budget lets one-digit text changes pass** (6/8 real changes in E3 with the documented `max_diff_pixels=100`) | docs / `count_real_difference_pixels` | Document the trade-off; consider the envelope test |
+| **`move_tolerance` accepts in-place style changes as "moved 0.00 px"** (verified on 0.36.0: fill gray→blue/red/dark, darker border; strict comparison catches all of them) | `_check_movement_with_images` / `find_partial_image_distance_with_matchtemplate` (`effective_threshold = max(threshold, 0.5)`) | Residual check at the found offset (§4.2) |
 | Block SSIM recomputed per block | `block_based_ssim_comparison` | Reuse the full SSIM map (note: DocTest uses a 7×7 window per block, so scores would change slightly) |
 
 ---

@@ -73,3 +73,7 @@ E17 Invalid screenshot format is rejected
 
 E18 Equal images pass quickly
     IC.Compare Images    ${T}/Beach_left.jpg    ${T}/Beach_left.jpg
+
+E19 Style change in place is not accepted as movement
+    Run Keyword And Expect Error    The compared images are different.    IC.Compare Images    ${O}/button_ref.png    ${O}/button_fill_blue.png    move_tolerance=5
+    Run Keyword And Expect Error    The compared images are different.    IC.Compare Images    ${O}/button_ref.png    ${O}/button_border_dark.png    move_tolerance=5

@@ -118,7 +118,18 @@ def find_moved_distance(reference_area: np.ndarray, candidate_area: np.ndarray, 
     min_val, _, min_loc, _ = cv2.minMaxLoc(result)
     if min_val > 0.05:
         return None
-    return float(np.hypot(min_loc[0] - m, min_loc[1] - m))
+    # Residual check: a region counts as "moved" only if the content at the
+    # found offset really matches. Otherwise an element that changed in place
+    # (fill/border colour) matches at offset 0 and passes as "moved 0 px".
+    x, y = min_loc
+    ref_patch = reference_area[m:reference_area.shape[0] - m, m:reference_area.shape[1] - m]
+    cand_patch = candidate_area[y:y + ref_patch.shape[0], x:x + ref_patch.shape[1]]
+    # Measured: a true 2 px page shift leaves 0.2% residual pixels (content
+    # entering the crop border); fill/border changes leave 13-87%.
+    residual = color_difference(ref_patch, cand_patch) > 20
+    if np.count_nonzero(residual) > 0.01 * residual.size:
+        return None
+    return float(np.hypot(x - m, y - m))
 
 
 def color_only_pixels(reference: np.ndarray, candidate: np.ndarray, delta_c: float = 20.0,
