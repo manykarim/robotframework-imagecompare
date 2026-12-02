@@ -50,6 +50,7 @@ All jobs use `astral-sh/setup-uv` (SHA-pinned, as in DocTest) and run commands t
 
 ### Release and docs
 - The existing `python-publish.yml` gains a `v*` tag trigger next to manual dispatch and a check that the tag equals `__version__`; it keeps `uv build` + `uv publish --trusted-publishing always` (OIDC, no API token in secrets).
+- A `dry-run` dispatch input adds `--dry-run` to `uv publish`. The dry run cannot be checked on a fork: `uv publish --dry-run --trusted-publishing always` still exchanges the OIDC token with PyPI, and the trusted publisher only accepts this repository. It is verified with a dry-run dispatch on this repository instead, which uploads nothing. A dispatch run skips the tag check, so that check is verified locally against matching and mismatching tags; pushing a test tag would risk a real upload if the check were broken.
 - `docs.yml` runs on release and manual dispatch: generates libdoc to `site/imagecompare.html` and deploys with `actions/deploy-pages`. The URL stays the same, so README links keep working. The committed `docs/imagecompare.html` is deleted so it can't go stale again.
 
 ### Documentation cleanup (D15)
