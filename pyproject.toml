@@ -27,7 +27,10 @@ classifiers = [
 # picks a pre-release when the specifier names one.
 dependencies = [
     "opencv-python-headless>=4.8",
-    "numpy>=1.26",
+    "numpy>=1.26; python_version < '3.15'",
+    # First NumPy release with cp315 wheels; without this floor a lock spanning 3.11-3.15
+    # can pick a single older NumPy (2.4.x, the last with cp311) for every version.
+    "numpy>=2.5.2; python_version >= '3.15'",
     "robotframework>=6",
     "scikit-image; python_version < '3.15'",
     "scikit-image>=0.27.0rc1; python_version >= '3.15'",
@@ -46,6 +49,12 @@ dev = [
     "coverage",
     "ruff",
 ]
+
+[tool.uv]
+# Lock-only (does not affect users): scipy is a transitive dependency of scikit-image.
+# Without the floor uv.lock keeps scipy 1.17.x (the last with cp311 wheels) for every Python,
+# and it has no cp315 wheels. Remove together with scikit-image.
+constraint-dependencies = ["scipy>=1.18.1; python_version >= '3.15'"]
 
 [build-system]
 requires = ["hatchling>=1.27"]
