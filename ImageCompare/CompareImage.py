@@ -10,14 +10,13 @@ from .io import load_image
 
 
 class CompareImage:
-    DPI = 200
-
     def __init__(self, image, **kwargs):
         tic = time.perf_counter()
 
         self.placeholder_file = kwargs.pop("placeholder_file", None)
         self.mask = kwargs.pop("mask", None)
         self.role = kwargs.pop("role", "image")
+        self.DPI = kwargs.pop("DPI", 72)
         self.image = str(image)
         self.path, self.filename = split(image)
         self.filename_without_extension, self.extension = splitext(self.filename)
@@ -67,8 +66,8 @@ class CompareImage:
                             int(placeholder["height"] * constant),
                             int(placeholder["width"] * constant),
                         )
-                    elif unit == "cm":
-                        constant = self.DPI / 2.54
+                    elif unit in ("cm", "pt", "in"):
+                        constant = self.DPI / {"cm": 2.54, "pt": 72.0, "in": 1.0}[unit]
                         x, y, h, w = (
                             int(placeholder["x"] * constant),
                             int(placeholder["y"] * constant),
@@ -155,7 +154,6 @@ class CompareImage:
         return images_with_placeholders
 
     def load_image_into_array(self):
-        self.DPI = 72
         img = load_image(self.image, self.role)
         if self.opencv_images:
             self.opencv_images[0] = img

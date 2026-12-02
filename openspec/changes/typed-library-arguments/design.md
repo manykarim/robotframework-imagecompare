@@ -34,6 +34,10 @@ The prototype (`docs/proposal/prototype/ImageCompare/imagecompare.py` on branch 
 
 6. **Keep the instance attribute names the tests read** (`threshold`, `show_diff`, `take_screenshots`), because E01 reads `${lib.show_diff}`. Rename `DPI` to `dpi` internally, but keep the argument name `DPI` for parity with DocTest.
 
+7. **`pt` and `in` mask units added now.** The `DPI` requirement names `mm`, `cm`, `pt` and `in`. `CompareImage` gets the two missing units (`pt`: DPI/72, `in`: DPI) so the requirement holds when this change is archived; `robust-mask-handling` later replaces the whole conversion with `masks.resolve` and rounds once instead of truncating.
+
+8. **`check_for_differences(reference, candidate, threshold)`** takes the effective threshold as a parameter, so neither the score decision nor the highlight images read `self.threshold`.
+
 ## Risks / Trade-offs
 
 - [Suites that passed `DPI=` with `mm`/`cm` masks see different mask sizes] → changelog entry; this is the documented behaviour that never worked. Default unchanged.

@@ -9,8 +9,15 @@
 
 - Images with transparency are composited onto white before comparing. Comparisons involving transparent pixels can therefore get a different score than in 0.2.0, which compared whatever colour happened to be stored under those pixels. Check references with transparent areas once. Opaque images, including fully opaque PNGs with an alpha channel, give the same pixels and scores as before.
 
+- `DPI` is now honoured when converting `mm` and `cm` mask units to pixels. 0.2.0 ignored it and always used 72 DPI, which stays the default: suites that pass `DPI=` together with `mm`/`cm` masks get different mask sizes; omit `DPI` to keep the old sizes.
+- Import arguments are converted by Robot Framework: `show_diff=False` and `take_screenshots=False` are now false (0.2.0 treated any non-empty string as true), and `threshold=0.05` given in the import is used instead of crashing every comparison.
+
 ### Changes
 
+- `Compare Images` accepts `threshold` and `DPI` for a single call; they don't change later calls.
+- `threshold` must be between 0.0 and 1.0, and `DPI` a positive whole number; other values fail with an error naming the argument.
+- Unknown import or `Compare Images` arguments (e.g. a misspelled `placeholderfile=`) are reported as warnings instead of being ignored silently.
+- Coordinates masks also accept the units `pt` and `in`.
 - Files are read so that any path Python can open works, including paths with non-ASCII characters on Windows (`C:\Users\Müller\…`), which 0.2.0 reported as corrupt files.
 - A file that exists but can't be decoded (empty, truncated, not an image) fails with `No image could be read from <path>. Is the file corrupt or not an image?`.
 - The similarity analysis runs on OpenCV and NumPy only. Difference scores equal those of 0.2.0 (within 1e-9), so existing `threshold` values keep their meaning.
