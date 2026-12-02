@@ -1,42 +1,99 @@
 [project]
 name = "robotframework-imagecompare"
-version = "0.2.0"
+dynamic = ["version"]
 description = "A Robot Framework Library for image comparisons"
 readme = "docs/README.md"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [{ name = "Many Kasiriha", email = "many.kasiriha@dbschenker.com" }]
-requires-python = ">=3.8,<3.12"
+# Supported: every CPython version that has not reached end of life.
+# 3.10 reached end of life in October 2026; 0.2.x stays on PyPI for 3.8–3.11.
+requires-python = ">=3.11"
 classifiers = [
     "Framework :: Robot Framework",
-    "License :: OSI Approved :: Apache Software License",
+    "Framework :: Robot Framework :: Library",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Software Development :: Testing",
 ]
+# Lower bounds only; no upper caps unless a known break exists.
+# scikit-image and imutils are removed by the OpenSpec change
+# replace-scikit-image-with-opencv-ssim. Until then Python 3.15 needs the
+# scikit-image release candidate: 0.26.0 has no cp315 wheels, and pip only
+# picks a pre-release when the specifier names one.
 dependencies = [
-    "opencv-python-headless",
-    "robotframework>=4",
-    "numpy",
-    "scikit-image",
+    "opencv-python-headless>=4.8",
+    "numpy>=1.26; python_version < '3.15'",
+    # First NumPy release with cp315 wheels; without this floor a lock spanning 3.11-3.15
+    # can pick a single older NumPy (2.4.x, the last with cp311) for every version.
+    "numpy>=2.5.2; python_version >= '3.15'",
+    "robotframework>=6",
+    "scikit-image; python_version < '3.15'",
+    "scikit-image>=0.27.0rc1; python_version >= '3.15'",
     "imutils",
 ]
 
 [project.urls]
 Homepage = "https://github.com/manykarim/robotframework-imagecompare"
 Repository = "https://github.com/manykarim/robotframework-imagecompare"
+Documentation = "https://manykarim.github.io/robotframework-imagecompare/imagecompare.html"
 
 [dependency-groups]
 dev = [
     "pytest",
     "invoke",
     "coverage",
+    "ruff",
 ]
 
+[tool.uv]
+# Lock-only (does not affect users): scipy is a transitive dependency of scikit-image.
+# Without the floor uv.lock keeps scipy 1.17.x (the last with cp311 wheels) for every Python,
+# and it has no cp315 wheels. Remove together with scikit-image.
+constraint-dependencies = ["scipy>=1.18.1; python_version >= '3.15'"]
+
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "ImageCompare/version.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["ImageCompare"]
 
 [tool.hatch.build.targets.sdist]
 include = ["/ImageCompare", "/docs/README.md", "/LICENSE"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+# Python sources only: docs/README.md is generated from the module docstring and
+# the OpenSpec documents quote legacy code verbatim.
+include = ["*.py", "*.pyi", "**/pyproject.toml"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# Temporary: legacy findings in code that later OpenSpec changes rewrite.
+# - F401/F403/F405/F811: unused and star imports (D18), removed by
+#   replace-scikit-image-with-opencv-ssim.
+# - B015: the no-op screenshot format check (D10), fixed by fix-screenshot-logging.
+# - B006, B905, E712, E722, E501: legacy helpers and docstring tables reworked by
+#   fix-screenshot-logging, robust-mask-handling and fix-reference-run-semantics.
+# Fixing them here would change behaviour; remove entries as those changes land.
+"ImageCompare/CompareImage.py" = ["F401", "F403", "F405", "F811", "E501", "E722", "B006", "B905", "E712", "B015"]
+"ImageCompare/imagecompare.py" = ["F401", "F403", "F405", "F811", "E501", "E722", "B006", "B905", "E712", "B015"]
+
+[tool.coverage.run]
+source = ["ImageCompare"]
+parallel = true
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 75

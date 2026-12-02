@@ -1,7 +1,4 @@
 from .imagecompare import ImageCompare
-from importlib import metadata
+from .version import __version__
 
-try:
-    __version__ = metadata.version("robotframework-imagecompare")
-except metadata.PackageNotFoundError:
-    pass
+__all__ = ["ImageCompare", "__version__"]

@@ -1,0 +1,30 @@
+{
+  "Compare Images": [
+    {
+      "default": null,
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "reference_image",
+      "type": null
+    },
+    {
+      "default": null,
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "test_image",
+      "type": null
+    },
+    {
+      "default": null,
+      "kind": "VAR_NAMED",
+      "name": "kwargs",
+      "type": null
+    }
+  ],
+  "__init__": [
+    {
+      "default": null,
+      "kind": "VAR_NAMED",
+      "name": "kwargs",
+      "type": null
+    }
+  ]
+}

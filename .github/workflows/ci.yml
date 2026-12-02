@@ -1,0 +1,113 @@
+name: CI
+
+# pull_request covers PR branches; push only on main, so PR commits don't run twice.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          python-version: "3.13"
+      - name: ruff check
+        run: uv run --locked ruff check .
+      - name: ruff format
+        run: uv run --locked ruff format --check .
+
+  test:
+    name: test (${{ matrix.os }}, ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        # Every CPython version that has not reached end of life.
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        include:
+          - os: windows-latest
+            python-version: "3.13"
+          - os: macos-latest
+            python-version: "3.13"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: uv sync --locked
+      - name: Unit tests, keyword-signature snapshot, coverage
+        run: uv run --locked invoke tests
+      - name: Upload Robot results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-${{ matrix.os }}-${{ matrix.python-version }}
+          path: results/
+
+  opencv:
+    # Template matching differs between OpenCV 4 and 5 (exact-match minimum 0.0 vs ~1e-7),
+    # so both majors are tested explicitly.
+    name: opencv (${{ matrix.opencv }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        opencv: ["<5", ">=5"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          python-version: "3.13"
+      - name: Show OpenCV version
+        run: uv run --locked --with "opencv-python-headless${{ matrix.opencv }}" python -c "import cv2; print(cv2.__version__)"
+      - name: Unit tests
+        run: uv run --locked --with "opencv-python-headless${{ matrix.opencv }}" pytest utest
+      - name: Acceptance tests
+        run: uv run --locked --with "opencv-python-headless${{ matrix.opencv }}" robot --outputdir results atest
+
+  wheels-only:
+    # The published package must install from binary wheels only, on every platform,
+    # at both ends of the supported Python range, and pass the acceptance tests when
+    # installed (not from the source tree).
+    name: wheels-only (${{ matrix.os }}, ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ["3.11", "3.15"]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+      - name: Build
+        run: uv build
+      - name: Install the wheel from binary wheels only
+        # TEMPORARY: imutils only ships an sdist. Remove "--no-binary imutils" when the
+        # OpenSpec change replace-scikit-image-with-opencv-ssim drops imutils.
+        run: |
+          uv venv --python ${{ matrix.python-version }} wheels-venv
+          if [ -f wheels-venv/bin/python ]; then PY=wheels-venv/bin/python; else PY=wheels-venv/Scripts/python.exe; fi
+          echo "PY=$PY" >> "$GITHUB_ENV"
+          uv pip install --python "$PY" --only-binary :all: --no-binary imutils dist/*.whl
+      - name: Acceptance tests against the installed package
+        # Run from atest/ so the source tree is not on sys.path.
+        working-directory: atest
+        run: |
+          "../$PY" -c "import ImageCompare as m; print(m.__file__, m.__version__); assert 'site-packages' in m.__file__"
+          "../$PY" -m robot --outputdir ../results .
