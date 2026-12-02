@@ -5,7 +5,7 @@
 The screenshots and log messages from `Compare Images` are how a user works out why a comparison failed, and today several of them are wrong or missing (solution proposal §3, §5.3):
 
 - **D10**: The `screenshot_format` check compares where it should assign (`self.screenshot_format == 'jpg'`), so `gif` or a typo is written as given. E17 fails.
-- **D11**: Under pabot the link in `log.html` gets a `{PABOTQUEUEINDEX}-` prefix but the file on disk doesn't, so every screenshot link is broken.
+- **D11**: Under pabot the link in `log.html` gets a `{PABOTQUEUEINDEX}-` prefix but the file on disk doesn't, and the link uses single quotes, which pabot's `--artifacts` relinking ignores, so every screenshot link in the merged log is broken.
 - **D16**: Screenshots are shown with `width:50%`, so small images are scaled up.
 - On a dimension mismatch, two separate screenshots are logged and there is no side-by-side view. `np.concatenate` can't join images of different heights.
 - Difference rectangles come from Otsu thresholding of the SSIM map, so they are fuzzy, need an undocumented `EXTENSION` env var (D18), and can't show a tiny change.

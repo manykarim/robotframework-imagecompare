@@ -22,12 +22,16 @@ The library SHALL accept `jpg`, `jpeg` and `png` as `screenshot_format`, case-in
 - **THEN** the screenshot file has the `.png` extension and is a PNG image
 
 ### Requirement: Screenshot link matches the file on disk
-Each screenshot file SHALL be written under the screenshot directory next to the log file (or the output directory when no log file is written), and the link in the log SHALL point at exactly that file. When `${PABOTQUEUEINDEX}` is set, its value followed by `-` SHALL prefix the file name both on disk and in the link.
+Each screenshot file SHALL be written under the screenshot directory next to the log file (or the output directory when no log file is written), and the link in the log SHALL point at exactly that file. When `${PABOTQUEUEINDEX}` is set, its value followed by `-` SHALL prefix the file name both on disk and in the link. The link SHALL use double-quoted `href` and `src` attributes, because pabot's `--artifacts` option only rewrites double-quoted links to the files it copies into the merged output.
 
 #### Scenario: Pabot run
 - **WHEN** a comparison logs a screenshot while `${PABOTQUEUEINDEX}` is `3`
 - **THEN** the file name on disk starts with `3-`
 - **AND** the link and image source in the log reference that same relative path
+
+#### Scenario: Pabot run with artifact copying
+- **WHEN** the suite runs under `pabot --artifacts jpg,png --artifactsinsubfolders`
+- **THEN** every screenshot link in the merged `output.xml` resolves, relative to the merged log, to an existing file
 
 #### Scenario: Plain Robot run
 - **WHEN** a comparison logs a screenshot and `${PABOTQUEUEINDEX}` is not set

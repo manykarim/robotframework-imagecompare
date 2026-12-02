@@ -23,8 +23,16 @@
 - In a reference run an existing reference is compared first and replaced only when the comparison would fail. Identical references are no longer rewritten.
 - Without a reference run, a missing reference fails with a message that explains how to create it. The documentation claimed it would pass; it never did.
 
+- `screenshot_format` accepts only `jpg`, `jpeg` (saved as `jpg`) and `png`; other values fail the import. 0.2.0 meant to fall back to `jpg` but wrote whatever was given.
+- The difference rectangles in failure screenshots come from the per-pixel colour difference instead of a threshold of the SSIM map, so they are tighter and also mark tiny changes. The undocumented `EXTENSION` environment variable is gone. Pass/fail results are unchanged.
+
 ### Changes
 
+- Every comparison logs one line with the outcome, difference score, threshold, number of changed pixels and elapsed time.
+- Images with different sizes are logged as one side-by-side image, padded to the same height.
+- Screenshots are shown at most 50% wide and never upscaled, are written correctly to non-ASCII output paths, and a screenshot that can't be written is reported as a warning instead of breaking the comparison.
+- Screenshot links work under pabot when it runs with `--artifacts jpg,png --artifactsinsubfolders`; 0.2.0 links could not be rewritten by pabot.
+- With `show_diff`, the logged difference image is the per-pixel colour difference.
 - New `reference_run` import argument and `Set Reference Run` keyword to switch reference runs on or off regardless of `${REFERENCE_RUN}`.
 - A reference run creates missing parent directories of new references, and reports every created or replaced reference as a warning.
 - A missing, empty or unreadable candidate, or an invalid mask, fails a reference run instead of being saved as the new reference.
