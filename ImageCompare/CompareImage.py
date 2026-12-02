@@ -15,7 +15,6 @@ EAST_CONFIDENCE=0.5
 
 class CompareImage(object):
 
-    ROBOT_LIBRARY_VERSION = 1.0
     DPI=200
     
     def __init__(self, image, **kwargs):

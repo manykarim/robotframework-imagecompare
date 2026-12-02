@@ -90,11 +90,12 @@ from robot.api.deco import keyword, library
 import json
 import math
 from .CompareImage import CompareImage
+from .version import __version__
 
 @library
 class ImageCompare(object):
 
-    ROBOT_LIBRARY_VERSION = 0.2
+    ROBOT_LIBRARY_VERSION = __version__
     DPI = 200
     FONT = cv2.FONT_HERSHEY_SIMPLEX
     BOTTOM_LEFT_CORNER_OF_TEXT = (20,60)

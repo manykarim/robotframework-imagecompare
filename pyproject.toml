@@ -1,42 +1,62 @@
 [project]
 name = "robotframework-imagecompare"
-version = "0.2.0"
+dynamic = ["version"]
 description = "A Robot Framework Library for image comparisons"
 readme = "docs/README.md"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [{ name = "Many Kasiriha", email = "many.kasiriha@dbschenker.com" }]
-requires-python = ">=3.8,<3.12"
+# Supported: every CPython version that has not reached end of life.
+# 3.10 reached end of life in October 2026; 0.2.x stays on PyPI for 3.8–3.11.
+requires-python = ">=3.11"
 classifiers = [
     "Framework :: Robot Framework",
-    "License :: OSI Approved :: Apache Software License",
+    "Framework :: Robot Framework :: Library",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Software Development :: Testing",
 ]
+# Lower bounds only; no upper caps unless a known break exists.
+# scikit-image and imutils are removed by the OpenSpec change
+# replace-scikit-image-with-opencv-ssim. Until then Python 3.15 needs the
+# scikit-image release candidate: 0.26.0 has no cp315 wheels, and pip only
+# picks a pre-release when the specifier names one.
 dependencies = [
-    "opencv-python-headless",
-    "robotframework>=4",
-    "numpy",
-    "scikit-image",
+    "opencv-python-headless>=4.8",
+    "numpy>=1.26",
+    "robotframework>=6",
+    "scikit-image; python_version < '3.15'",
+    "scikit-image>=0.27.0rc1; python_version >= '3.15'",
     "imutils",
 ]
 
 [project.urls]
 Homepage = "https://github.com/manykarim/robotframework-imagecompare"
 Repository = "https://github.com/manykarim/robotframework-imagecompare"
+Documentation = "https://manykarim.github.io/robotframework-imagecompare/imagecompare.html"
 
 [dependency-groups]
 dev = [
     "pytest",
     "invoke",
     "coverage",
+    "ruff",
 ]
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "ImageCompare/version.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["ImageCompare"]
 
 [tool.hatch.build.targets.sdist]
 include = ["/ImageCompare", "/docs/README.md", "/LICENSE"]
+
