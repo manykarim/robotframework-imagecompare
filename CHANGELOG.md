@@ -7,6 +7,7 @@
 - New setter keywords with DocTest `VisualTest` names: `Set Threshold`, `Set Take Screenshots`, `Set Show Diff`, `Set Screenshot Format`, `Set Embed Screenshots` and `Set Screenshot Dir`. Values last until the end of the current test.
 - New import argument `embed_screenshots`: embeds screenshots in `log.html` as base64 images instead of writing files.
 - For Python code that uses the library class directly: the `SCREENSHOT_DIRECTORY` attribute is replaced by `screenshot_dir` (a `Path`).
+- New keyword `Image Should Contain Template` (DocTest name and arguments, template matching only): finds a template image in a larger image, optionally cropped with `tpl_crop_x1`..`tpl_crop_y2`, and returns `pt1`, `pt2` and `confidence`. Exact matches pass on OpenCV 4 and 5.
 - New import argument `screenshot_dir`: the folder for screenshot files, relative to the log folder (default `screenshots`) or absolute.
 
 ## 0.3.0 (unreleased)

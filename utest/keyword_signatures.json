@@ -43,6 +43,56 @@
       "type": null
     }
   ],
+  "Image Should Contain Template": [
+    {
+      "default": null,
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "image",
+      "type": "str"
+    },
+    {
+      "default": null,
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "template",
+      "type": "str"
+    },
+    {
+      "default": "0.0",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "threshold",
+      "type": "float"
+    },
+    {
+      "default": "False",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "take_screenshots",
+      "type": "bool"
+    },
+    {
+      "default": "None",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "tpl_crop_x1",
+      "type": "Union[int, None]"
+    },
+    {
+      "default": "None",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "tpl_crop_y1",
+      "type": "Union[int, None]"
+    },
+    {
+      "default": "None",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "tpl_crop_x2",
+      "type": "Union[int, None]"
+    },
+    {
+      "default": "None",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "tpl_crop_y2",
+      "type": "Union[int, None]"
+    }
+  ],
   "Set Embed Screenshots": [
     {
       "default": null,
