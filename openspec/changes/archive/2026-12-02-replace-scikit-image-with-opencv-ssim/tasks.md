@@ -3,7 +3,7 @@
 ## 1. OpenCV SSIM module
 
 - [x] 1.1 Add `ImageCompare/ssim.py` (`structural_similarity(a, b) -> (mean, map)`, float64, 11×11 Gaussian σ = 1.5, `BORDER_REFLECT`, sample covariance, border-cropped mean, `ValueError` for shape mismatch or images under 11×11); verify `pytest utest/test_ssim.py` passes the golden values 0.0183035356 (Beach L/R), 0.0140404655 (Farm L/R) and 0.0301775123 (Beach_left.png / Beach_date.png) within 1e-9
-- [ ] 1.2 Add an equivalence test against `skimage.metrics.structural_similarity(..., gaussian_weights=True, full=True, data_range=255)` on generated images (random noise, shifted text, a 1654×2339 page) guarded by `pytest.importorskip("skimage")`, and install scikit-image in the CI `opencv` job for that step; verify the score and the map both match within 1e-9 on OpenCV 4.x and 5.x (measured: ≤ 4.4e-14 / 1.4e-11). Don't hard-code a golden score for generated `cv2.putText` pages: their pixels differ between OpenCV majors (A4: 0.0010241 on 5.1 vs 0.0011400 on 4.14)
+- [x] 1.2 Add an equivalence test against `skimage.metrics.structural_similarity(..., gaussian_weights=True, full=True, data_range=255)` on generated images (random noise, shifted text, a 1654×2339 page) guarded by `pytest.importorskip("skimage")`, and install scikit-image in the CI `opencv` job for that step; verify the score and the map both match within 1e-9 on OpenCV 4.x and 5.x (measured: ≤ 4.4e-14 / 1.4e-11). PR #9 CI: the opencv jobs ran all 26 unit tests with scikit-image installed, no skips, on OpenCV 4.14.0 and 5.1.0. Don't hard-code a golden score for generated `cv2.putText` pages: their pixels differ between OpenCV majors (A4: 0.0010241 on 5.1 vs 0.0011400 on 4.14)
 
 ## 2. Comparison pipeline
 
@@ -21,8 +21,8 @@
 
 ## 4. Dependencies and CI
 
-- [ ] 4.1 Remove `scikit-image` (both entries, including the Python 3.15 pre-release marker) and `imutils` from `[project] dependencies`, run `uv lock`, and remove the `--no-binary imutils` exception from the CI `wheels-only` job; verify `uv lock --check` passes and the job passes with plain `uv pip install --only-binary :all: dist/*.whl`
-- [ ] 4.2 Add `utest/test_dependencies.py` asserting that `importlib.metadata.requires("robotframework-imagecompare")` lists only opencv-python-headless, numpy and robotframework; verify it passes on the installed package in CI
+- [x] 4.1 Remove `scikit-image` (both entries, including the Python 3.15 pre-release marker) and `imutils` from `[project] dependencies`, run `uv lock`, and remove the `--no-binary imutils` exception from the CI `wheels-only` job; verify `uv lock --check` passes and the job passes with plain `uv pip install --only-binary :all: dist/*.whl` (PR #9 CI: wheels-only installed 4 packages and passed 4/4 atests on Linux, Windows and macOS 3.15)
+- [x] 4.2 Add `utest/test_dependencies.py` asserting that `importlib.metadata.requires("robotframework-imagecompare")` lists only opencv-python-headless, numpy and robotframework; verify it passes on the installed package in CI (PR #9 CI: passed in every test job)
 - [x] 4.3 Update the keyword-signature snapshot only if a signature changed (expected: none); verify `invoke signature` passes without `--update`
 
 ## 5. Integration check
