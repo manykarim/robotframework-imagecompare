@@ -27,7 +27,7 @@
   - the JPEG crop passes at `threshold=0.01`;
   - the bordered crop with crop arguments passes at the expected location;
   - black-on-black passes.
-- [ ] 2.3 Add a unit test that monkeypatches `cv2.matchTemplate` to return the exact-match result plus 1.84e-7, to emulate OpenCV 5 on any installed version. Verify that `threshold=0.0` passes. Also verify in CI that the real exact-match test passes in both OpenCV 4.x and 5.x legs.
+- [x] 2.3 Add a unit test that monkeypatches `cv2.matchTemplate` to return the exact-match result plus 1.84e-7, to emulate OpenCV 5 on any installed version. Verify that `threshold=0.0` passes. Also verify in CI that the real exact-match test passes in both OpenCV 4.x and 5.x legs. (PR #16 CI: both opencv jobs passed `utest/test_template.py`.)
 
 ## 3. Logging
 
