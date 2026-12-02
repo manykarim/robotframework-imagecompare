@@ -18,6 +18,7 @@
 - `threshold` must be between 0.0 and 1.0, and `DPI` a positive whole number; other values fail with an error naming the argument.
 - Unknown import or `Compare Images` arguments (e.g. a misspelled `placeholderfile=`) are reported as warnings instead of being ignored silently.
 - Coordinates masks also accept the units `pt` and `in`.
+- For Python code that uses the library class directly: the `DPI` class attribute is now `DEFAULT_DPI`, the instance attribute `dpi`, and `check_for_differences` takes the threshold as an argument.
 - Files are read so that any path Python can open works, including paths with non-ASCII characters on Windows (`C:\Users\Müller\…`), which 0.2.0 reported as corrupt files.
 - A file that exists but can't be decoded (empty, truncated, not an image) fails with `No image could be read from <path>. Is the file corrupt or not an image?`.
 - The similarity analysis runs on OpenCV and NumPy only. Difference scores equal those of 0.2.0 (within 1e-9), so existing `threshold` values keep their meaning.

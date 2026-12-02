@@ -368,12 +368,18 @@ def _threshold(value):
 
 
 def _dpi(value):
-    """Return ``value`` as a positive int, or raise ``ValueError`` naming ``DPI``."""
+    """Return ``value`` as a positive int, or raise ``ValueError`` naming ``DPI``.
+
+    Booleans and numbers with a fractional part are rejected instead of being converted.
+    """
+    if isinstance(value, bool):
+        raise ValueError(f"DPI must be a positive whole number, got {value!r}")
     try:
-        dpi = int(value)
-    except (TypeError, ValueError):
+        number = float(value)
+        dpi = int(number)
+    except (TypeError, ValueError, OverflowError):
         raise ValueError(f"DPI must be a positive whole number, got {value!r}") from None
-    if dpi <= 0:
+    if dpi != number or dpi <= 0:
         raise ValueError(f"DPI must be a positive whole number, got {dpi}")
     return dpi
 

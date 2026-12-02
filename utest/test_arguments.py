@@ -31,7 +31,7 @@ def test_dpi_valid(value, expected):
     assert _dpi(value) == expected
 
 
-@pytest.mark.parametrize("value", [None, 0, -1, "x"])
+@pytest.mark.parametrize("value", [None, 0, -1, "x", True, 72.5, "72.5"])
 def test_dpi_invalid(value):
     with pytest.raises(ValueError, match="DPI"):
         _dpi(value)
@@ -69,11 +69,13 @@ def test_unknown_keyword_argument_warns_and_compares(warnings, robot_variables):
     assert "placeholderfile" in warnings[0]
 
 
-def test_per_call_threshold_does_not_persist(robot_variables):
+def test_per_call_threshold_does_not_persist(robot_variables, screenshots):
     library = ImageCompare()
     beach_right = str(TESTDATA / "Beach_right.jpg")
     library.compare_images(BEACH_LEFT, beach_right, threshold=0.05)
     assert library.threshold == 0.0
+    # The per-call threshold also decides about the difference screenshots: none for a pass.
+    assert screenshots() == []
     with pytest.raises(AssertionError, match="different"):
         library.compare_images(BEACH_LEFT, beach_right)
 
@@ -89,6 +91,30 @@ def test_mm_mask_uses_dpi(dpi, expected_width):
 def test_physical_units_at_default_dpi(unit, value, expected):
     mask = json.dumps({"type": "coordinates", "x": 0, "y": 0, "width": value, "height": value, "unit": unit})
     assert CompareImage(BEACH_LEFT, mask=mask).placeholders[0]["width"] == expected
+
+
+@pytest.mark.parametrize(("unit", "value", "expected"), [("in", 1, 200), ("pt", 36, 100), ("cm", 2.54, 200)])
+def test_physical_units_at_200_dpi(unit, value, expected):
+    mask = json.dumps({"type": "coordinates", "x": 0, "y": 0, "width": value, "height": value, "unit": unit})
+    assert CompareImage(BEACH_LEFT, mask=mask, DPI=200).placeholders[0]["width"] == expected
+
+
+def test_explicit_none_dpi_means_72():
+    mask = json.dumps({"type": "coordinates", "x": 0, "y": 0, "width": 1, "height": 1, "unit": "in"})
+    assert CompareImage(BEACH_LEFT, mask=mask, DPI=None).placeholders[0]["width"] == 72
+
+
+def test_invalid_dpi_on_import_and_call(robot_variables):
+    with pytest.raises(ValueError, match="DPI"):
+        ImageCompare(DPI=0)
+    with pytest.raises(ValueError, match="DPI"):
+        ImageCompare().compare_images("missing.png", "missing.png", DPI=-1)
+
+
+@pytest.mark.parametrize(("take_screenshots", "expected"), [(False, 0), (True, 1)])
+def test_take_screenshots_on_passing_comparison(robot_variables, screenshots, take_screenshots, expected):
+    ImageCompare(take_screenshots=take_screenshots).compare_images(BEACH_LEFT, BEACH_LEFT)
+    assert len(screenshots()) == expected
 
 
 def test_per_call_dpi_does_not_persist(robot_variables, monkeypatch):

@@ -25,11 +25,12 @@ Per-call threshold applies to one call only
     Run Keyword And Expect Error    The compared images are different.
     ...    Default.Compare Images    ${TESTDATA}/Beach_left.jpg    ${TESTDATA}/Beach_right.jpg
 
-Invalid per-call threshold is rejected
+Invalid per-call threshold is rejected before comparing
+    [Documentation]    The files don't exist: the threshold error comes first, so nothing is loaded or compared.
     Run Keyword And Expect Error    *threshold*
-    ...    Default.Compare Images    ${TESTDATA}/Beach_left.jpg    ${TESTDATA}/Beach_left.jpg    threshold=-0.1
+    ...    Default.Compare Images    missing_reference.png    missing_candidate.png    threshold=-0.1
     Run Keyword And Expect Error    *threshold*
-    ...    Default.Compare Images    ${TESTDATA}/Beach_left.jpg    ${TESTDATA}/Beach_left.jpg    threshold=abc
+    ...    Default.Compare Images    missing_reference.png    missing_candidate.png    threshold=abc
 
 Misspelled keyword argument warns and still compares
     [Documentation]    Logs the warning "Compare Images: unknown argument 'placeholderfile' is ignored."

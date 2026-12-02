@@ -16,7 +16,7 @@ class CompareImage:
         self.placeholder_file = kwargs.pop("placeholder_file", None)
         self.mask = kwargs.pop("mask", None)
         self.role = kwargs.pop("role", "image")
-        self.DPI = kwargs.pop("DPI", 72)
+        self.DPI = kwargs.pop("DPI", None) or 72
         self.image = str(image)
         self.path, self.filename = split(image)
         self.filename_without_extension, self.extension = splitext(self.filename)
