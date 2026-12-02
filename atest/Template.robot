@@ -1,6 +1,7 @@
 *** Settings ***
 Documentation       Image Should Contain Template.
 Library             ImageCompare
+Library             OperatingSystem
 Library             resources/TemplateFixtures.py
 Suite Setup         Create Templates
 
@@ -27,7 +28,11 @@ Cropped template is found
     Should Be Equal As Integers    ${match}[pt1][0]    200
 
 Match is logged with take_screenshots
+    Remove Directory    ${OUTPUT DIR}${/}template-screenshots    recursive=True
+    Set Screenshot Dir    template-screenshots
     Image Should Contain Template    ${IMAGE}    ${TEMPLATES}[exact]    take_screenshots=True
+    ${files}=    List Files In Directory    ${OUTPUT DIR}${/}template-screenshots    *_template_match.*
+    Length Should Be    ${files}    1
 
 
 *** Keywords ***

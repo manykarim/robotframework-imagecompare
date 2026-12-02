@@ -21,7 +21,7 @@
   - reject a template larger than the image with both sizes in the message.
 
   Verify with unit tests for each error case (missing file, incomplete crop, crop outside the template, oversized template, `threshold=2`).
-- [x] 2.2 Implement the search: grayscale `cv2.matchTemplate(TM_SQDIFF_NORMED)`, `NaN` → 0, `minMaxLoc`, found if `min_val <= threshold + 1e-6`, return `{"pt1": (x, y), "pt2": (x + w, y + h), "confidence": float(1 - min_val)}` with plain Python types, or raise `AssertionError("The Template was not found in the Image. Best match confidence: …")`. Verify with unit tests:
+- [x] 2.2 Implement the search: grayscale `cv2.matchTemplate(TM_SQDIFF_NORMED)`, an all-black template matched via `TM_SQDIFF == 0` (OpenCV returns 1, not `NaN`, for 0/0; see design.md), `minMaxLoc`, found if `min_val <= threshold + 1e-6`, return `{"pt1": (x, y), "pt2": (x + w, y + h), "confidence": float(1 - min_val)}` with plain Python types, or raise `AssertionError("The Template was not found in the Image. Best match confidence: …")`. Verify with unit tests:
   - the exact crop returns pt1 (200, 120), pt2 (300, 170) and confidence ≥ 0.999999;
   - the Farm crop fails with the message;
   - the JPEG crop passes at `threshold=0.01`;

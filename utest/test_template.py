@@ -8,6 +8,7 @@ import pytest
 
 import ImageCompare.imagecompare as imagecompare
 from ImageCompare import ImageCompare
+from ImageCompare.io import load_image
 
 TESTDATA = Path(__file__).resolve().parent.parent / "atest" / "testdata"
 BEACH_LEFT = str(TESTDATA / "Beach_left.jpg")
@@ -16,8 +17,8 @@ BEACH_LEFT = str(TESTDATA / "Beach_left.jpg")
 @pytest.fixture
 def templates(write_image):
     """Template fixtures generated into tmp_path: name -> path."""
-    beach = cv2.imread(BEACH_LEFT)
-    farm = cv2.imread(str(TESTDATA / "Farm_left.jpg"))
+    beach = load_image(BEACH_LEFT)
+    farm = load_image(TESTDATA / "Farm_left.jpg")
     exact = beach[120:170, 200:300]
     bordered = np.full((70, 120, 3), (0, 255, 255), np.uint8)
     bordered[10:60, 10:110] = exact
@@ -42,7 +43,7 @@ def log(monkeypatch):
 
 
 def test_fixtures_load(templates):
-    assert all(cv2.imread(path) is not None for path in templates.values())
+    assert all(load_image(path) is not None for path in templates.values())
 
 
 def test_exact_crop_is_found(robot_variables, templates):
@@ -88,6 +89,18 @@ def test_black_on_black(robot_variables, templates):
     assert match["confidence"] == 1.0
 
 
+def test_black_template_found_only_in_a_black_area(robot_variables, write_image):
+    image = np.full((100, 100, 3), 255, np.uint8)
+    image[60:90, 30:60] = 0
+    path = write_image("white_with_black.png", image)
+    template = write_image("black_20.png", np.zeros((20, 20, 3), np.uint8))
+    match = ImageCompare().image_should_contain_template(path, template)
+    assert 30 <= match["pt1"][0] <= 40 and 60 <= match["pt1"][1] <= 70
+    white = write_image("white.png", np.full((100, 100, 3), 255, np.uint8))
+    with pytest.raises(AssertionError, match="not found"):
+        ImageCompare().image_should_contain_template(white, template)
+
+
 def test_opencv5_float_noise_is_tolerated(robot_variables, templates, monkeypatch):
     real = cv2.matchTemplate
 
@@ -107,6 +120,9 @@ def test_opencv5_float_noise_is_tolerated(robot_variables, templates, monkeypatc
         ({"tpl_crop_x1": 5, "tpl_crop_y1": 0, "tpl_crop_x2": 5, "tpl_crop_y2": 10}, ValueError, "tpl_crop_x1"),
         ({"template": "too_large"}, ValueError, r"template \(500x500\) is larger than the image \(450x450\)"),
         ({"threshold": 2}, ValueError, "threshold"),
+        ({"tpl_crop_x1": 0.5, "tpl_crop_y1": 0, "tpl_crop_x2": 10, "tpl_crop_y2": 10}, ValueError, "whole numbers"),
+        ({"tpl_crop_x1": True, "tpl_crop_y1": 0, "tpl_crop_x2": 10, "tpl_crop_y2": 10}, ValueError, "whole numbers"),
+        ({"tpl_crop_x1": "a", "tpl_crop_y1": 0, "tpl_crop_x2": 10, "tpl_crop_y2": 10}, ValueError, "tpl_crop_x1"),
     ],
 )
 def test_invalid_inputs(robot_variables, templates, kwargs, error, message):
@@ -121,18 +137,32 @@ def _images(log):
     return [m for m, html in log if html and "<img" in m]
 
 
-def test_failure_logs_red_outline(robot_variables, templates, log):
+def _outline_colour(tmp_path, suffix):
+    """Return the path of the single logged screenshot with ``suffix``."""
+    (path,) = (tmp_path / "screenshots").glob(f"*{suffix}.png")
+    return path
+
+
+def test_failure_logs_red_outline(robot_variables, templates, log, tmp_path):
     with pytest.raises(AssertionError):
-        ImageCompare().image_should_contain_template(BEACH_LEFT, templates["farm"])
+        ImageCompare(screenshot_format="png").image_should_contain_template(BEACH_LEFT, templates["farm"])
     assert len(_images(log)) == 1
     assert "_template_not_found" in _images(log)[0]
     assert any(m.startswith("Template not found") and "confidence" in m for m, _ in log)
+    image = cv2.imread(str(_outline_colour(tmp_path, "_template_not_found")))
+    red = (image[..., 2] == 255) & (image[..., 1] == 0) & (image[..., 0] == 0)
+    assert red.sum() > 200
 
 
-def test_pass_with_screenshots_logs_green_outline(robot_variables, templates, log):
-    ImageCompare().image_should_contain_template(BEACH_LEFT, templates["exact"], take_screenshots=True)
+def test_pass_with_screenshots_logs_green_outline(robot_variables, templates, log, tmp_path):
+    ImageCompare(screenshot_format="png").image_should_contain_template(
+        BEACH_LEFT, templates["exact"], take_screenshots=True
+    )
     assert len(_images(log)) == 1
     assert "_template_match" in _images(log)[0]
+    image = cv2.imread(str(_outline_colour(tmp_path, "_template_match")))
+    # The outline runs along the match rectangle (200, 120)-(300, 170).
+    assert (image[120, 210:290] == (0, 255, 0)).all()
 
 
 def test_pass_without_screenshots_logs_text_only(robot_variables, templates, log):

@@ -681,7 +681,18 @@ def _crop_template(template, crop):
     names = "tpl_crop_x1, tpl_crop_y1, tpl_crop_x2 and tpl_crop_y2"
     if any(value is None for value in crop):
         raise ValueError(f"Give all of {names} or none of them, got {crop}.")
-    x1, y1, x2, y2 = (int(value) for value in crop)
+    values = []
+    for value in crop:
+        try:
+            if isinstance(value, bool):
+                raise ValueError
+            number = float(value)
+            if number != int(number):
+                raise ValueError
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError(f"{names} must be whole numbers, got {crop}.") from None
+        values.append(int(number))
+    x1, y1, x2, y2 = values
     height, width = template.shape[:2]
     if not (0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height):
         raise ValueError(

@@ -46,6 +46,10 @@ Experiment E6 (solution proposal §6.6) measured an exact-crop minimum of `0.0` 
 - [An all-black template over a black region divides 0 by 0 in `TM_SQDIFF_NORMED`] → *Corrected during implementation:* OpenCV does not return `NaN` there but 1 (no match), measured on OpenCV 4.14 and 5.1. For an all-black template the keyword also computes plain `TM_SQDIFF` and sets the normalised result to 0 where that is exactly 0. Other templates are unaffected. A unit test covers this.
 - [Large images make `matchTemplate` slow (A4 @ 200 dpi with a 300 px template takes several hundred ms)] → Acceptable for a test keyword. No downscaling, because that would change the result.
 
+## Cross-review (agy, plan mode)
+
+No blockers or unmet scenarios; the all-black and DocTest-difference notes were confirmed. Fixed: the crop arguments reject booleans and fractional or non-numeric values with an error naming them; the logging tests check the outline colour in the saved image; an all-black template is tested on a white image with a black area and on a white image; the acceptance test checks the screenshot file; fixtures load through `load_image`; task 2.2 describes the all-black handling.
+
 ## Migration Plan
 
 Additive. Ships in 0.4.0 (parity release). No migration.
