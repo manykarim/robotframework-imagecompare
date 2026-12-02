@@ -110,6 +110,25 @@ An unknown `type`, `location` or `unit`, a `percent` outside 0–100, missing co
 a missing or invalid placeholder file, or a mask string that is neither JSON nor shorthand fail the keyword
 with an error naming the mask, before anything is compared.
 
+## Choosing a tolerance
+
+The default (`threshold=0`, no pixel budget) fails on any visible difference. `Compare Images` also accepts
+DocTest's tolerances: `threshold` (difference score), `max_diff_pixels` / `max_diff_ratio` (pixel budgets),
+`pixel_intensity_threshold` and `ignore_antialiasing`. Measured on browser screenshots, none of them tells a
+small real change from rendering noise: a changed price digit differed in 54 pixels, a 0.5 px subpixel shift
+in 6,344.
+
+| Strategy | Noise passed (of 5) | Real changes falsely passed (of 8) |
+|---|---|---|
+| `threshold=0` (default) | 0 | 0 |
+| `threshold=0.02` | 5 | 6 |
+| `ignore_antialiasing` + `max_diff_pixels=0` | 2 | 3 |
+| `ignore_antialiasing` + `max_diff_pixels=100` | 5 | 6 |
+| `max_diff_pixels=100` | 2 | 6 |
+
+Keep the strict default, mask dynamic areas, and render screenshots the same way (browser, fonts, device pixel
+ratio). Use tolerances only where small text changes don't matter.
+
 ## Changing settings during a test
 
 The import arguments `threshold`, `take_screenshots`, `show_diff`, `screenshot_format`, `embed_screenshots`,
@@ -249,6 +268,10 @@ class ImageCompare:
         threshold: float | None = None,
         DPI: int | None = None,
         check_color: bool = True,
+        max_diff_pixels: int | None = None,
+        max_diff_ratio: float | None = None,
+        pixel_intensity_threshold: int = 20,
+        ignore_antialiasing: bool = False,
         **kwargs,
     ):
         """Compares the images ``reference_image`` and ``test_image``.
@@ -263,6 +286,10 @@ class ImageCompare:
         | ``threshold`` | Threshold for this call only, between ``0.0`` and ``1.0``. Default: the library ``threshold``. |
         | ``DPI`` | Resolution for mask units such as ``mm`` for this call only. Default: the library ``DPI`` (72). |
         | ``check_color`` | Also fail on colour changes that keep the brightness, see below. Default ``True``. |
+        | ``max_diff_pixels`` | Pass anyway if at most this many pixels differ, see *Pixel budgets*. Default: no budget. |
+        | ``max_diff_ratio`` | Pass anyway if at most this share of the pixels (0.0 to 1.0) differs. Default: no budget. |
+        | ``pixel_intensity_threshold`` | How much (0 to 255) a pixel must change to count for the budgets. Default ``20``. |
+        | ``ignore_antialiasing`` | Don't count differences on high-contrast edges in both images. Default ``False``. |
 
         Unknown arguments are ignored with a warning in the log.
 
@@ -279,6 +306,23 @@ class ImageCompare:
         anti-aliasing noise is ignored, and fails when their share of all pixels exceeds ``threshold``. Changes
         smaller than about 7x7 pixels can be missed. Use ``check_color=False`` to compare brightness only, as 0.3
         and earlier did.
+
+        *Pixel budgets.* When the difference score exceeds ``threshold``, ``max_diff_pixels`` and ``max_diff_ratio``
+        let the comparison pass anyway if few enough pixels differ by more than ``pixel_intensity_threshold`` (in any
+        colour channel; in brightness with ``ignore_antialiasing``). With both budgets, both must hold. With
+        ``ignore_antialiasing`` alone the budget is 0 for pixels off the edges. Budgets never fail a passing comparison
+        and never excuse a colour change found by ``check_color``.
+
+        *Choosing a tolerance.* No tolerance tells a small real change from rendering noise: in a measured set of
+        browser screenshots, a changed price digit differed in 54 pixels, a 0.5 px subpixel shift in 6,344.
+        | = Strategy = | = Noise passed (of 5) = | = Real changes falsely passed (of 8) = |
+        | ``threshold=0`` (default) | 0 | 0 |
+        | ``threshold=0.02`` | 5 | 6 |
+        | ``ignore_antialiasing`` + ``max_diff_pixels=0`` | 2 | 3 |
+        | ``ignore_antialiasing`` + ``max_diff_pixels=100`` | 5 | 6 |
+        | ``max_diff_pixels=100`` | 2 | 6 |
+        Keep the strict default, mask dynamic areas, and render screenshots the same way (browser, fonts, device
+        pixel ratio). Use budgets only where small text changes don't matter.
 
         *Logging.* Every comparison logs one line with the outcome, the difference score, the threshold, the
         number of changed pixels and the elapsed time (or that the images are pixel-identical or differ in size).
@@ -318,6 +362,7 @@ class ImageCompare:
         _warn_unknown("Compare Images", kwargs)
         threshold = self.threshold if threshold is None else _threshold(threshold)
         dpi = self.dpi if DPI is None else _dpi(DPI)
+        budget = _budget(max_diff_pixels, max_diff_ratio, pixel_intensity_threshold, ignore_antialiasing)
         # Validate masks before anything is compared or saved as a new reference.
         mask_list = masks.load_masks(placeholder_file, mask)
 
@@ -348,7 +393,7 @@ class ImageCompare:
             candidate = self._apply_masks(candidate, rects)
 
         try:
-            result = self.check_for_differences(reference, candidate, threshold, check_color)
+            result = self.check_for_differences(reference, candidate, threshold, check_color, budget)
         except ComparisonFailed as error:
             logger.info(f"Compare Images failed: {error} ({time.perf_counter() - tic:0.3f} s)")
             # Different dimensions or too small to analyse: in a reference run the candidate is the new baseline.
@@ -616,7 +661,7 @@ class ImageCompare:
             suffix,
         )
 
-    def check_for_differences(self, reference, candidate, threshold, check_color=True):
+    def check_for_differences(self, reference, candidate, threshold, check_color=True, budget=None):
         """Compare two loaded images and log the screenshots.
 
         Returns a dict with ``similar``, ``score`` (``1 - SSIM``), ``threshold``, ``changed_pixels`` and a
@@ -655,6 +700,10 @@ class ImageCompare:
         changed_pixels = int(np.count_nonzero(difference))
         similar = score <= threshold
         notes = []
+        if not similar and budget is not None:
+            similar, note = self._within_budget(reference, candidate, budget)
+            notes.append(note)
+        # Runs also after a budget let the comparison pass: budgets never excuse a colour change.
         if similar and check_color:
             # Grayscale SSIM can't see colour changes that keep the brightness.
             color_only = diff.color_only_pixels(reference, candidate)
@@ -666,7 +715,7 @@ class ImageCompare:
         summary += "".join(f"; {note}" for note in notes)
 
         if not similar:
-            self._log_differences(reference, candidate, difference)
+            self._log_differences(reference, candidate, difference, budget["intensity"] if budget else 0)
         elif self.take_screenshots:
             self._log_side_by_side(reference, candidate, "_compare_concat")
         return {
@@ -677,8 +726,27 @@ class ImageCompare:
             "summary": summary,
         }
 
-    def _log_differences(self, reference, candidate, difference):
-        rects = diff.diff_rectangles(difference)
+    def _within_budget(self, reference, candidate, budget):
+        """Return whether the differing pixels fit the budget, and a note for the summary."""
+        differing, antialiased, real = diff.count_difference_pixels(
+            reference, candidate, budget["intensity"], budget["ignore_antialiasing"]
+        )
+        counted = real if budget["ignore_antialiasing"] else differing
+        total = reference.shape[0] * reference.shape[1]
+        within = True
+        if budget["max_pixels"] is not None:
+            within = within and counted <= budget["max_pixels"]
+        if budget["max_ratio"] is not None:
+            within = within and counted / total <= budget["max_ratio"]
+        note = f"{counted} of {total} pixels differ by more than {budget['intensity']}"
+        if budget["ignore_antialiasing"]:
+            note += f" (+{antialiased} anti-aliasing)"
+        note += ", within the pixel budget" if within else ", above the pixel budget"
+        return within, note
+
+    def _log_differences(self, reference, candidate, difference, intensity=0):
+        # Outline what the budget counted; fall back to every change if nothing exceeds the intensity threshold.
+        rects = diff.diff_rectangles(difference, intensity) or diff.diff_rectangles(difference)
         reference_with_rects = diff.highlight(reference, rects)
         candidate_with_rects = diff.highlight(candidate, rects)
         self._log_side_by_side(reference_with_rects, candidate_with_rects, "_rectangles_concat")
@@ -718,6 +786,27 @@ def _crop_template(template, crop):
             f"with x1 < x2 and y1 < y2, got ({x1}, {y1}) to ({x2}, {y2})."
         )
     return template[y1:y2, x1:x2]
+
+
+def _budget(max_diff_pixels, max_diff_ratio, pixel_intensity_threshold, ignore_antialiasing):
+    """Validate the pixel-budget arguments; return None when no budget applies."""
+    if max_diff_pixels is not None and int(max_diff_pixels) < 0:
+        raise ValueError(f"max_diff_pixels must be 0 or more, got {max_diff_pixels}")
+    if max_diff_ratio is not None and not 0.0 <= float(max_diff_ratio) <= 1.0:
+        raise ValueError(f"max_diff_ratio must be between 0.0 and 1.0, got {max_diff_ratio}")
+    if not 0 <= int(pixel_intensity_threshold) <= 255:
+        raise ValueError(f"pixel_intensity_threshold must be between 0 and 255, got {pixel_intensity_threshold}")
+    if max_diff_pixels is None and max_diff_ratio is None and not ignore_antialiasing:
+        return None
+    if max_diff_pixels is None and max_diff_ratio is None:
+        # ignore_antialiasing alone: no difference off the edges is allowed.
+        max_diff_pixels = 0
+    return {
+        "max_pixels": None if max_diff_pixels is None else int(max_diff_pixels),
+        "max_ratio": None if max_diff_ratio is None else float(max_diff_ratio),
+        "intensity": int(pixel_intensity_threshold),
+        "ignore_antialiasing": bool(ignore_antialiasing),
+    }
 
 
 def _format(value):

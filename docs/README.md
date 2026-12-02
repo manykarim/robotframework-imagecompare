@@ -110,6 +110,25 @@ An unknown `type`, `location` or `unit`, a `percent` outside 0–100, missing co
 a missing or invalid placeholder file, or a mask string that is neither JSON nor shorthand fail the keyword
 with an error naming the mask, before anything is compared.
 
+## Choosing a tolerance
+
+The default (`threshold=0`, no pixel budget) fails on any visible difference. `Compare Images` also accepts
+DocTest's tolerances: `threshold` (difference score), `max_diff_pixels` / `max_diff_ratio` (pixel budgets),
+`pixel_intensity_threshold` and `ignore_antialiasing`. Measured on browser screenshots, none of them tells a
+small real change from rendering noise: a changed price digit differed in 54 pixels, a 0.5 px subpixel shift
+in 6,344.
+
+| Strategy | Noise passed (of 5) | Real changes falsely passed (of 8) |
+|---|---|---|
+| `threshold=0` (default) | 0 | 0 |
+| `threshold=0.02` | 5 | 6 |
+| `ignore_antialiasing` + `max_diff_pixels=0` | 2 | 3 |
+| `ignore_antialiasing` + `max_diff_pixels=100` | 5 | 6 |
+| `max_diff_pixels=100` | 2 | 6 |
+
+Keep the strict default, mask dynamic areas, and render screenshots the same way (browser, fonts, device pixel
+ratio). Use tolerances only where small text changes don't matter.
+
 ## Changing settings during a test
 
 The import arguments `threshold`, `take_screenshots`, `show_diff`, `screenshot_format`, `embed_screenshots`,

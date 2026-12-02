@@ -43,6 +43,30 @@
       "type": "bool"
     },
     {
+      "default": "None",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "max_diff_pixels",
+      "type": "Union[int, None]"
+    },
+    {
+      "default": "None",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "max_diff_ratio",
+      "type": "Union[float, None]"
+    },
+    {
+      "default": "20",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "pixel_intensity_threshold",
+      "type": "int"
+    },
+    {
+      "default": "False",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "ignore_antialiasing",
+      "type": "bool"
+    },
+    {
       "default": null,
       "kind": "VAR_NAMED",
       "name": "kwargs",

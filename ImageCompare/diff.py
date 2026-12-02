@@ -13,6 +13,8 @@ PAD_COLOR = (240, 240, 240)
 COLOR_DELTA_C = 20.0
 COLOR_GRAY_TOLERANCE = 20.0
 COLOR_KERNEL = 7
+# A differing pixel counts as anti-aliasing when the 3x3 local brightness range exceeds this in both images.
+EDGE_RANGE = 60
 
 
 def grab_contours(contours):
@@ -97,3 +99,27 @@ def color_only_pixels(
     gray = cv2.absdiff(cv2.cvtColor(reference, cv2.COLOR_BGR2GRAY), cv2.cvtColor(candidate, cv2.COLOR_BGR2GRAY))
     gray = cv2.blur(gray.astype(np.float32), (kernel, kernel))
     return int(np.count_nonzero((delta > delta_c) & (gray <= gray_tolerance)))
+
+
+def count_difference_pixels(reference, candidate, intensity_threshold, ignore_antialiasing=False):
+    """Return ``(differing, antialiased, real)`` pixel counts for the pixel budgets.
+
+    Without ``ignore_antialiasing`` a pixel differs when any colour channel changes by more than
+    ``intensity_threshold``, and nothing counts as anti-aliasing. With it, brightness is compared, and a differing
+    pixel on a high-contrast edge in both images counts as anti-aliasing (DocTest's heuristic).
+    """
+    if not ignore_antialiasing:
+        differing = int(np.count_nonzero(color_difference(reference, candidate) > intensity_threshold))
+        return differing, 0, differing
+    gray_reference = cv2.cvtColor(reference, cv2.COLOR_BGR2GRAY)
+    gray_candidate = cv2.cvtColor(candidate, cv2.COLOR_BGR2GRAY)
+    differing = cv2.absdiff(gray_reference, gray_candidate) > intensity_threshold
+    kernel = np.ones((3, 3), np.uint8)
+
+    def local_range(gray):
+        return cv2.subtract(cv2.dilate(gray, kernel), cv2.erode(gray, kernel))
+
+    on_edge = (local_range(gray_reference) > EDGE_RANGE) & (local_range(gray_candidate) > EDGE_RANGE)
+    antialiased = int(np.count_nonzero(differing & on_edge))
+    total = int(np.count_nonzero(differing))
+    return total, antialiased, total - antialiased
