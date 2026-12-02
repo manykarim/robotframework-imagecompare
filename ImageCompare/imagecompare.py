@@ -98,6 +98,34 @@ An unknown `type`, `location` or `unit`, a `percent` outside 0–100, missing co
 a missing or invalid placeholder file, or a mask string that is neither JSON nor shorthand fail the keyword
 with an error naming the mask, before anything is compared.
 
+## Changing settings during a test
+
+The import arguments `threshold`, `take_screenshots`, `show_diff`, `screenshot_format`, `embed_screenshots`,
+`screenshot_dir` and `reference_run` can be changed during a test with `Set Threshold`, `Set Take Screenshots`,
+`Set Show Diff`, `Set Screenshot Format`, `Set Embed Screenshots`, `Set Screenshot Dir` and `Set Reference Run`
+(the names DocTest's `VisualTest` uses). The library has test scope: a value set this way lasts until the end of
+the current test, and the next test starts from the import values again. A setter in `Suite Setup` only affects
+the suite setup and teardown; set suite-wide values in the `Library` import instead.
+
+```RobotFramework
+*** Test Cases ***
+Allow a small difference in this test only
+    Set Threshold    0.05
+    Compare Images    Reference.jpg    Candidate.jpg
+```
+
+## Embedded screenshots
+
+With `embed_screenshots=True` the screenshots are embedded in `log.html` as base64 images instead of being
+written to the `screenshot_dir` folder (default `screenshots` next to the log), so the log stays complete when it
+is copied on its own. Each embedded screenshot grows the log by about 1.4 times its file size; keep the default
+`jpg` format to limit that.
+
+```RobotFramework
+*** Settings ***
+Library    ImageCompare    embed_screenshots=True
+```
+
 ## Reference runs
 
 A reference run creates and updates reference images instead of failing:
@@ -118,6 +146,7 @@ robot --variable REFERENCE_RUN:True tests/
 ## More info will be added soon
 """
 
+import base64
 import os
 import shutil
 import time
@@ -158,6 +187,8 @@ class ImageCompare:
         screenshot_format: str = "jpg",
         DPI: int | None = None,
         reference_run: bool | None = None,
+        embed_screenshots: bool = False,
+        screenshot_dir: str = "screenshots",
         **kwargs,
     ):
         """Library settings, used by every `Compare Images` call unless the call overrides them.
@@ -169,6 +200,13 @@ class ImageCompare:
         | ``screenshot_format`` | ``jpg`` (default; ``jpeg`` is accepted) or ``png``. Other values fail the import. |
         | ``DPI`` | Resolution used to convert mask units such as ``mm`` and ``cm`` to pixels. Default ``72``. |
         | ``reference_run`` | ``True`` or ``False`` switches reference runs on or off regardless of ``${REFERENCE_RUN}``. Default ``None`` (also given as ``none``): the variable decides. See `Compare Images`. |
+        | ``embed_screenshots`` | Embed screenshots in ``log.html`` as base64 images instead of writing files. Default ``False``. |
+        | ``screenshot_dir`` | Folder for screenshot files: relative to the log file's folder, or an absolute path. Default ``screenshots``. |
+
+        Every setting except ``DPI`` can be changed during a test: `Set Threshold`, `Set Take Screenshots`,
+        `Set Show Diff`, `Set Screenshot Format`, `Set Embed Screenshots`, `Set Screenshot Dir` and `Set Reference Run`.
+        A value set that way lasts until the end of the current test (the library has test scope); the next test
+        starts from the import values.
 
         Boolean arguments follow Robot Framework's rules: ``False``, ``no``, ``off``, ``0`` and ``none`` are false.
         Unknown arguments are ignored with a warning in the log.
@@ -178,7 +216,8 @@ class ImageCompare:
         """
         _warn_unknown("ImageCompare import", kwargs)
         self.threshold = _threshold(threshold)
-        self.SCREENSHOT_DIRECTORY = Path("screenshots/")
+        self.screenshot_dir = Path(screenshot_dir)
+        self.embed_screenshots = embed_screenshots
         self.dpi = _dpi(DPI) if DPI is not None else self.DEFAULT_DPI
         self.take_screenshots = take_screenshots
         self.show_diff = show_diff
@@ -218,7 +257,8 @@ class ImageCompare:
 
         *Logging.* Every comparison logs one line with the outcome, the difference score, the threshold, the
         number of changed pixels and the elapsed time (or that the images are pixel-identical or differ in size).
-        Screenshots are written to the ``screenshots`` folder next to the log file and shown in the log:
+        Screenshots are written to the ``screenshot_dir`` folder (default ``screenshots`` next to the log file), or
+        embedded in the log with ``embed_screenshots``, and shown in the log:
         - A failing comparison logs a side-by-side image with the changed regions outlined, and a blended image.
           With ``show_diff`` it also logs the per-pixel difference.
         - A comparison of images with different sizes logs one side-by-side image, padded to the same height.
@@ -311,6 +351,62 @@ class ImageCompare:
         """
         self.reference_run = reference_run
 
+    @keyword
+    def set_threshold(self, threshold: float):
+        """Sets the threshold for the following comparisons, between ``0.0`` and ``1.0``.
+
+        The value lasts until the end of the current test; use the ``threshold`` import argument for all tests.
+        A ``threshold`` given to `Compare Images` still takes precedence for that call.
+
+        Example:
+        | Set Threshold | 0.05 |
+        """
+        self.threshold = _threshold(threshold)
+
+    @keyword
+    def set_take_screenshots(self, take_screenshots: bool):
+        """Sets whether passing comparisons also log a side-by-side screenshot.
+
+        The value lasts until the end of the current test; use the ``take_screenshots`` import argument for all tests.
+        """
+        self.take_screenshots = take_screenshots
+
+    @keyword
+    def set_show_diff(self, show_diff: bool):
+        """Sets whether failing comparisons also log the per-pixel difference image.
+
+        The value lasts until the end of the current test; use the ``show_diff`` import argument for all tests.
+        """
+        self.show_diff = show_diff
+
+    @keyword
+    def set_screenshot_format(self, screenshot_format: str):
+        """Sets the screenshot format: ``jpg`` (``jpeg`` is accepted) or ``png``.
+
+        The value lasts until the end of the current test; use the ``screenshot_format`` import argument for all tests.
+        """
+        self.screenshot_format = _format(screenshot_format)
+
+    @keyword
+    def set_embed_screenshots(self, embed_screenshots: bool):
+        """Sets whether screenshots are embedded in ``log.html`` as base64 images instead of written to files.
+
+        Embedded screenshots make ``log.html`` self-contained but larger (about 1.4 times the image size each);
+        ``jpg`` keeps them smaller than ``png``.
+        The value lasts until the end of the current test; use the ``embed_screenshots`` import argument for all tests.
+        """
+        self.embed_screenshots = embed_screenshots
+
+    @keyword
+    def set_screenshot_dir(self, screenshot_dir: str):
+        """Sets the folder for screenshot files: relative to the log file's folder, or an absolute path.
+
+        Missing folders are created. Screenshots in an absolute folder are linked with ``file:`` URIs, which only
+        work on the machine that ran the tests.
+        The value lasts until the end of the current test; use the ``screenshot_dir`` import argument for all tests.
+        """
+        self.screenshot_dir = Path(screenshot_dir)
+
     def _is_reference_run(self):
         if self.reference_run is not None:
             return is_truthy(self.reference_run)
@@ -350,11 +446,25 @@ class ImageCompare:
         return labelled
 
     def _log_image(self, image, suffix):
-        """Write ``image`` to the screenshot folder next to the log and log it as a link.
+        """Log ``image``: embedded as base64, or written to the screenshot folder and linked.
 
         The file name (with the pabot prefix, if any) is built once and used both on disk and in the link.
         If the image can't be written, a warning names the path and no link is logged.
         """
+        params = [cv2.IMWRITE_JPEG_QUALITY, 70] if self.screenshot_format == "jpg" else []
+        if self.embed_screenshots:
+            ok, data = cv2.imencode(f".{self.screenshot_format}", image, params)
+            if not ok:
+                logger.warn(f"Could not encode screenshot{suffix} as {self.screenshot_format}")
+                return
+            mime = "jpeg" if self.screenshot_format == "jpg" else "png"
+            encoded = base64.b64encode(data.tobytes()).decode("ascii")
+            logger.info(
+                f'<img alt="screenshot{suffix}" src="data:image/{mime};base64,{encoded}" '
+                f'style="max-width:50%; height:auto;"/>',
+                html=True,
+            )
+            return
         prefix = ""
         try:
             pabot_index = BuiltIn().get_variable_value("${PABOTQUEUEINDEX}", None)
@@ -362,9 +472,11 @@ class ImageCompare:
             pabot_index = None
         if pabot_index is not None:
             prefix = f"{pabot_index}-"
-        relative = self.SCREENSHOT_DIRECTORY / f"{prefix}{uuid.uuid4()}{suffix}.{self.screenshot_format}"
-        target = Path(self.log_dir) / relative
-        params = [cv2.IMWRITE_JPEG_QUALITY, 70] if self.screenshot_format == "jpg" else []
+        name = f"{prefix}{uuid.uuid4()}{suffix}.{self.screenshot_format}"
+        if self.screenshot_dir.is_absolute():
+            target = self.screenshot_dir / name
+        else:
+            target = Path(self.log_dir) / self.screenshot_dir / name
         try:
             ok, data = cv2.imencode(f".{self.screenshot_format}", image, params)
             if not ok:
@@ -375,7 +487,8 @@ class ImageCompare:
         except (OSError, cv2.error) as error:
             logger.warn(f"Could not write screenshot {target}: {error}")
             return
-        link = relative.as_posix()
+        # A bare absolute Windows path in href is read as a URL scheme, so absolute folders get a file: URI.
+        link = target.as_uri() if self.screenshot_dir.is_absolute() else (self.screenshot_dir / name).as_posix()
         # Double quotes: pabot --artifacts only rewrites src="..." and href="..." links to the copied files.
         logger.info(
             f'<a href="{link}" target="_blank"><img src="{link}" style="max-width:50%; height:auto;"/></a>',

@@ -43,12 +43,60 @@
       "type": null
     }
   ],
+  "Set Embed Screenshots": [
+    {
+      "default": null,
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "embed_screenshots",
+      "type": "bool"
+    }
+  ],
   "Set Reference Run": [
     {
       "default": null,
       "kind": "POSITIONAL_OR_NAMED",
       "name": "reference_run",
       "type": "bool"
+    }
+  ],
+  "Set Screenshot Dir": [
+    {
+      "default": null,
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "screenshot_dir",
+      "type": "str"
+    }
+  ],
+  "Set Screenshot Format": [
+    {
+      "default": null,
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "screenshot_format",
+      "type": "str"
+    }
+  ],
+  "Set Show Diff": [
+    {
+      "default": null,
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "show_diff",
+      "type": "bool"
+    }
+  ],
+  "Set Take Screenshots": [
+    {
+      "default": null,
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "take_screenshots",
+      "type": "bool"
+    }
+  ],
+  "Set Threshold": [
+    {
+      "default": null,
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "threshold",
+      "type": "float"
     }
   ],
   "__init__": [
@@ -87,6 +135,18 @@
       "kind": "POSITIONAL_OR_NAMED",
       "name": "reference_run",
       "type": "Union[bool, None]"
+    },
+    {
+      "default": "False",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "embed_screenshots",
+      "type": "bool"
+    },
+    {
+      "default": "screenshots",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "screenshot_dir",
+      "type": "str"
     },
     {
       "default": null,

@@ -98,6 +98,34 @@ An unknown `type`, `location` or `unit`, a `percent` outside 0–100, missing co
 a missing or invalid placeholder file, or a mask string that is neither JSON nor shorthand fail the keyword
 with an error naming the mask, before anything is compared.
 
+## Changing settings during a test
+
+The import arguments `threshold`, `take_screenshots`, `show_diff`, `screenshot_format`, `embed_screenshots`,
+`screenshot_dir` and `reference_run` can be changed during a test with `Set Threshold`, `Set Take Screenshots`,
+`Set Show Diff`, `Set Screenshot Format`, `Set Embed Screenshots`, `Set Screenshot Dir` and `Set Reference Run`
+(the names DocTest's `VisualTest` uses). The library has test scope: a value set this way lasts until the end of
+the current test, and the next test starts from the import values again. A setter in `Suite Setup` only affects
+the suite setup and teardown; set suite-wide values in the `Library` import instead.
+
+```RobotFramework
+*** Test Cases ***
+Allow a small difference in this test only
+    Set Threshold    0.05
+    Compare Images    Reference.jpg    Candidate.jpg
+```
+
+## Embedded screenshots
+
+With `embed_screenshots=True` the screenshots are embedded in `log.html` as base64 images instead of being
+written to the `screenshot_dir` folder (default `screenshots` next to the log), so the log stays complete when it
+is copied on its own. Each embedded screenshot grows the log by about 1.4 times its file size; keep the default
+`jpg` format to limit that.
+
+```RobotFramework
+*** Settings ***
+Library    ImageCompare    embed_screenshots=True
+```
+
 ## Reference runs
 
 A reference run creates and updates reference images instead of failing:
