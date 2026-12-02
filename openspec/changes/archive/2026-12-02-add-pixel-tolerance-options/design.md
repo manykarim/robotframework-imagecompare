@@ -65,6 +65,18 @@ The keyword docs get a "Choosing a tolerance" section with this table:
 
 Guidance: keep `threshold=0` and no budget by default; mask dynamic regions; stabilise rendering (same browser, fonts and DPR); and use budgets only where small text changes don't matter.
 
+### Implementation notes
+
+- Order in the comparison: SSIM → (if SSIM failed and a budget is given) budget → colour check. The colour check runs after a budget passed, so a budget can't excuse a colour change even when SSIM also failed.
+- The budget arguments are validated with the other arguments, before masks, files or a reference-run copy.
+- Difference rectangles use `pixel_intensity_threshold` only when a budget is in use (otherwise 0, as in `fix-screenshot-logging`), and fall back to 0 when nothing exceeds it.
+- The "Choosing a tolerance" table is in the `Compare Images` keyword docs (libdoc doesn't show the module docstring) and in the README.
+- The E3 order-page renders are not in the repository; the tests use a generated one-digit text change instead (`Total 19.99 EUR` → `Total 18.99 EUR`).
+
+### Cross-review (agy, plan mode)
+
+Confirmed the implementation notes. Fixed: the summary always names the anti-aliasing count (0 without `ignore_antialiasing`), as the logging requirement asks; budget arguments reject booleans, fractional and non-numeric values with errors naming them; new end-to-end tests for a sub-threshold change with budget 0 and for edge-only differences passing only with `ignore_antialiasing`, plus negative-value and plain-mode logging tests.
+
 ## Risks / Trade-offs
 
 - [Budgets let real one-digit changes pass] → Inherent; documented with numbers, defaults stay strict.
