@@ -78,23 +78,19 @@ Compare two Images and ignore parts by using masks
 ## More info will be added soon
 """
 
-import json
-import math
 import os
-import re
 import shutil
 import time
 import uuid
-from concurrent import futures
 from pathlib import Path
 
 import cv2
-import imutils
 import numpy as np
+from robot.api import logger
 from robot.api.deco import keyword, library
 from robot.libraries.BuiltIn import BuiltIn, RobotNotRunningError
-from skimage import metrics
 
+from . import ssim
 from .CompareImage import CompareImage
 from .version import __version__
 
@@ -139,13 +135,6 @@ class ImageCompare:
         | Compare Images | reference.png | candidate.png | placeholder_file=mask.json   | #Performs a pixel comparison of both files and excludes some areas defined in mask.json |
 
         """
-        # print("Execute comparison")
-        # print('Resolution for image comparison is: {}'.format(self.DPI))
-
-        reference_collection = []
-        compare_collection = []
-        detected_differences = []
-
         placeholder_file = kwargs.pop("placeholder_file", None)
         mask = kwargs.pop("mask", None)
         self.DPI = int(kwargs.pop("DPI", self.DPI))
@@ -153,7 +142,7 @@ class ImageCompare:
 
         if reference_run and (os.path.isfile(test_image) == True):
             shutil.copyfile(test_image, reference_image)
-            print(f"A new reference file was saved: {reference_image}")
+            logger.info(f"A new reference file was saved: {reference_image}")
             return
 
         if os.path.isfile(reference_image) is False:
@@ -162,84 +151,34 @@ class ImageCompare:
         if os.path.isfile(test_image) is False:
             raise AssertionError(f"The candidate file does not exist: {test_image}")
 
-        with futures.ThreadPoolExecutor(max_workers=2) as parallel_executor:
-            reference_future = parallel_executor.submit(
-                CompareImage, reference_image, placeholder_file=placeholder_file, DPI=self.DPI, mask=mask
-            )
-            candidate_future = parallel_executor.submit(CompareImage, test_image, DPI=self.DPI)
-            reference_compare_image = reference_future.result()
-            candidate_compare_image = candidate_future.result()
+        reference_compare_image = CompareImage(
+            reference_image, placeholder_file=placeholder_file, DPI=self.DPI, mask=mask
+        )
+        candidate_compare_image = CompareImage(test_image, DPI=self.DPI)
 
         tic = time.perf_counter()
         if reference_compare_image.placeholders != []:
             candidate_compare_image.placeholders = reference_compare_image.placeholders
-            with futures.ThreadPoolExecutor(max_workers=2) as parallel_executor:
-                reference_collection_future = parallel_executor.submit(
-                    reference_compare_image.get_image_with_placeholders
-                )
-                compare_collection_future = parallel_executor.submit(
-                    candidate_compare_image.get_image_with_placeholders
-                )
-                reference_collection = reference_collection_future.result()
-                compare_collection = compare_collection_future.result()
+            reference = reference_compare_image.get_image_with_placeholders()[0]
+            candidate = candidate_compare_image.get_image_with_placeholders()[0]
         else:
-            reference_collection = reference_compare_image.opencv_images
-            compare_collection = candidate_compare_image.opencv_images
+            reference = reference_compare_image.opencv_images[0]
+            candidate = candidate_compare_image.opencv_images[0]
 
-        if len(reference_collection) != len(compare_collection):
-            print(
-                f"Pages in reference file:{len(reference_collection)}. Pages in candidate file:{len(compare_collection)}"
-            )
-            for i in range(len(reference_collection)):
-                cv2.putText(
-                    reference_collection[i],
-                    self.REFERENCE_LABEL,
-                    self.BOTTOM_LEFT_CORNER_OF_TEXT,
-                    self.FONT,
-                    self.FONT_SCALE,
-                    self.FONT_COLOR,
-                    self.LINE_TYPE,
-                )
-                self.add_screenshot_to_log(reference_collection[i], "_reference_page_" + str(i + 1))
-            for i in range(len(compare_collection)):
-                cv2.putText(
-                    compare_collection[i],
-                    self.CANDIDATE_LABEL,
-                    self.BOTTOM_LEFT_CORNER_OF_TEXT,
-                    self.FONT,
-                    self.FONT_SCALE,
-                    self.FONT_COLOR,
-                    self.LINE_TYPE,
-                )
-                self.add_screenshot_to_log(compare_collection[i], "_candidate_page_" + str(i + 1))
-            raise AssertionError("Reference File and Candidate File have different number of pages")
+        score = self.check_for_differences(reference, candidate)
+        if score > self.threshold:
+            logger.info("The compared images are different")
+            raise AssertionError("The compared images are different.")
 
-        check_difference_results = []
-        with futures.ThreadPoolExecutor(max_workers=8) as parallel_executor:
-            for i, (reference, candidate) in enumerate(zip(reference_collection, compare_collection)):
-                check_difference_results.append(
-                    parallel_executor.submit(self.check_for_differences, reference, candidate, i, detected_differences)
-                )
-        for result in check_difference_results:
-            if result.exception() is not None:
-                raise result.exception()
-        for difference in detected_differences:
-            if difference:
-                print("The compared images are different")
-                raise AssertionError("The compared images are different.")
-
-        print("The compared images are equal")
+        logger.info("The compared images are equal")
 
         toc = time.perf_counter()
-        print(f"Visual Image comparison performed in {toc - tic:0.4f} seconds")
+        logger.info(f"Visual Image comparison performed in {toc - tic:0.4f} seconds")
 
     def get_images_with_highlighted_differences(self, thresh, reference, candidate, extension=10):
-
-        # thresh = cv2.dilate(thresh, None, iterations=extension)
         thresh = cv2.dilate(thresh, None, iterations=extension)
         thresh = cv2.erode(thresh, None, iterations=extension)
-        cnts = cv2.findContours(thresh.copy(), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        cnts = imutils.grab_contours(cnts)
+        cnts = grab_contours(cv2.findContours(thresh.copy(), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE))
 
         # loop over the contours
         for c in cnts:
@@ -269,13 +208,13 @@ class ImageCompare:
             cv2.imwrite(abs_screenshot_path, image, [int(cv2.IMWRITE_JPEG_QUALITY), 70])
         else:
             cv2.imwrite(abs_screenshot_path, image)
-        print(
-            "*HTML* "
-            + "<a href='"
+        logger.info(
+            "<a href='"
             + rel_screenshot_path
             + "' target='_blank'><img src='"
             + rel_screenshot_path
-            + "' style='width:50%; height: auto;'/></a>"
+            + "' style='width:50%; height: auto;'/></a>",
+            html=True,
         )
 
     def _create_directory(self, path):
@@ -301,31 +240,35 @@ class ImageCompare:
         out[mask] = image[mask] * 0.5 + overlay[mask] * 0.5
         return out
 
-    def check_for_differences(self, reference, candidate, i, detected_differences):
-        images_are_equal = True
-        with futures.ThreadPoolExecutor(max_workers=2) as parallel_executor:
-            grayA_future = parallel_executor.submit(cv2.cvtColor, reference, cv2.COLOR_BGR2GRAY)
-            grayB_future = parallel_executor.submit(cv2.cvtColor, candidate, cv2.COLOR_BGR2GRAY)
-            grayA = grayA_future.result()
-            grayB = grayB_future.result()
-
+    def check_for_differences(self, reference, candidate):
+        """Return the difference score ``1 - SSIM``; log the highlighted differences if it exceeds the threshold."""
         if reference.shape[0] != candidate.shape[0] or reference.shape[1] != candidate.shape[1]:
-            self.add_screenshot_to_log(reference, "_reference_page_" + str(i + 1))
-            self.add_screenshot_to_log(candidate, "_candidate_page_" + str(i + 1))
+            self.add_screenshot_to_log(reference, "_reference_page_1")
+            self.add_screenshot_to_log(candidate, "_candidate_page_1")
             raise AssertionError(
                 f"The compared images have different dimensions:\nreference:{reference.shape}\ncandidate:{candidate.shape}"
             )
 
-        # compute the Structural Similarity Index (SSIM) between the two
-        # images, ensuring that the difference image is returned
-        (score, diff) = metrics.structural_similarity(grayA, grayB, gaussian_weights=True, full=True)
-        score = abs(1 - score)
-
         if self.take_screenshots:
             # Not necessary to take screenshots for every successful comparison
-            self.add_screenshot_to_log(
-                np.concatenate((reference, candidate), axis=1), "_page_" + str(i + 1) + "_compare_concat"
+            self.add_screenshot_to_log(np.concatenate((reference, candidate), axis=1), "_page_1_compare_concat")
+
+        # Pixel-identical images (after masking) need no similarity analysis.
+        if np.array_equal(reference, candidate):
+            return 0.0
+
+        if min(reference.shape[:2]) < ssim.WIN_SIZE:
+            raise AssertionError(
+                f"Images must be at least {ssim.WIN_SIZE}x{ssim.WIN_SIZE} pixels for the similarity analysis, "
+                f"got {reference.shape[1]}x{reference.shape[0]}."
             )
+
+        grayA = cv2.cvtColor(reference, cv2.COLOR_BGR2GRAY)
+        grayB = cv2.cvtColor(candidate, cv2.COLOR_BGR2GRAY)
+        # compute the Structural Similarity Index (SSIM) between the two
+        # images, ensuring that the difference image is returned
+        mean, diff = ssim.structural_similarity(grayA, grayB)
+        score = 1 - mean
 
         if score > self.threshold:
             diff = (diff * 255).astype("uint8")
@@ -357,15 +300,20 @@ class ImageCompare:
             )
 
             self.add_screenshot_to_log(
-                np.concatenate((reference_with_rect, candidate_with_rect), axis=1),
-                "_page_" + str(i + 1) + "_rectangles_concat",
+                np.concatenate((reference_with_rect, candidate_with_rect), axis=1), "_page_1_rectangles_concat"
             )
-            self.add_screenshot_to_log(blended_images, "_page_" + str(i + 1) + "_blended")
+            self.add_screenshot_to_log(blended_images, "_page_1_blended")
 
             if self.show_diff:
-                self.add_screenshot_to_log(np.concatenate((diff, thresh), axis=1), "_page_" + str(i + 1) + "_diff")
+                self.add_screenshot_to_log(np.concatenate((diff, thresh), axis=1), "_page_1_diff")
 
-            images_are_equal = False
+        return score
 
-            if images_are_equal is not True:
-                detected_differences.append(True)
+
+def grab_contours(contours):
+    """Return the contour list of a ``cv2.findContours`` result (2 values on OpenCV 4/5, 3 on OpenCV 3)."""
+    if len(contours) == 2:
+        return contours[0]
+    if len(contours) == 3:
+        return contours[1]
+    raise ValueError(f"Unexpected cv2.findContours result with {len(contours)} values")

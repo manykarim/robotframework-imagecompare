@@ -19,6 +19,41 @@ def _write(path, image):
 
 
 @pytest.fixture
+def write_image(tmp_path):
+    """Return a function that writes a BGR array to ``tmp_path / name`` and returns the path as str."""
+    return lambda name, image: str(_write(tmp_path / name, image))
+
+
+@pytest.fixture
+def robot_variables(tmp_path, monkeypatch):
+    """Let keywords call ``BuiltIn().get_variable_value`` outside a Robot run.
+
+    The log directory is ``tmp_path``, so screenshots land in ``tmp_path / "screenshots"``;
+    ``${REFERENCE_RUN}`` is unset. Tests can add or change variables in the returned dict.
+    """
+    from robot.libraries.BuiltIn import BuiltIn
+
+    variables = {"${LOG FILE}": str(tmp_path / "log.html"), "${OUTPUTDIR}": str(tmp_path)}
+
+    def get_variable_value(self, name, default=None):
+        return variables.get(name, default)
+
+    monkeypatch.setattr(BuiltIn, "get_variable_value", get_variable_value)
+    return variables
+
+
+@pytest.fixture
+def screenshots(tmp_path):
+    """Return a function listing the screenshot files logged so far."""
+
+    def logged():
+        directory = tmp_path / "screenshots"
+        return sorted(p.name for p in directory.iterdir()) if directory.exists() else []
+
+    return logged
+
+
+@pytest.fixture
 def solid_image(tmp_path):
     """A uniform mid-gray image."""
     return _write(tmp_path / "solid.png", np.full((HEIGHT, WIDTH, 3), 128, np.uint8))

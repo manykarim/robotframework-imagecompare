@@ -1,19 +1,11 @@
 import json
 import os
-import re
 import sys
-import tempfile
 import time
-from decimal import *
 from os.path import split, splitext
 
 import cv2
-from imutils.object_detection import non_max_suppression
-from skimage import img_as_ubyte, io, measure, metrics, util
-from skimage.draw import rectangle
-from skimage.util import img_as_ubyte
-
-EAST_CONFIDENCE = 0.5
+from robot.api import logger
 
 
 class CompareImage:
@@ -31,14 +23,13 @@ class CompareImage:
         self.placeholders = []
         self.placeholder_mask = None
         self.placeholder_frame_width = 10
-        self.tmp_directory = tempfile.TemporaryDirectory()
         self.diff_images = []
         self.threshold_images = []
         self.load_image_into_array()
         self.load_text_content_and_identify_masks()
 
         toc = time.perf_counter()
-        print(f"Compare Image Object created in {toc - tic:0.4f} seconds")
+        logger.debug(f"Compare Image Object created in {toc - tic:0.4f} seconds")
 
     def identify_placeholders(self):
         if self.placeholder_file is not None:
@@ -46,24 +37,22 @@ class CompareImage:
                 with open(self.placeholder_file) as f:
                     placeholders = json.load(f)
             except OSError as err:
-                print("Placeholder File %s is not accessible", self.placeholder_file)
-                print(f"I/O error: {err}")
+                logger.warn(f"Placeholder File {self.placeholder_file} is not accessible")
+                logger.warn(f"I/O error: {err}")
             except:
-                print("Unexpected error:", sys.exc_info()[0])
+                logger.warn(f"Unexpected error: {sys.exc_info()[0]}")
                 raise
         elif self.mask is not None:
             try:
                 placeholders = json.loads(self.mask)
             except:
-                print(f"The mask {self.mask} could not be read as JSON")
+                logger.warn(f"The mask {self.mask} could not be read as JSON")
         if isinstance(placeholders, list) is not True:
             placeholders = [placeholders]
         if placeholders is not None:
             for placeholder in placeholders:
                 placeholder_type = str(placeholder.get("type"))
                 if placeholder_type == "coordinates":
-                    # print("Coordinate placeholder identified:")
-                    # print(placeholder)
                     page = placeholder.get("page", "all")
                     unit = placeholder.get("unit", "px")
                     if unit == "px":
@@ -145,8 +134,8 @@ class CompareImage:
                             images_with_placeholders[i], start_point, end_point, (255, 0, 0), -1
                         )
                     except IndexError:
-                        print("Page ", i, " does not exist in document")
-                        print("Placeholder ", placeholder, " could not be applied")
+                        logger.warn(f"Page {i} does not exist in document")
+                        logger.warn(f"Placeholder {placeholder} could not be applied")
             else:
                 pagenumber = placeholder["page"] - 1
                 start_point = (int(placeholder["x"] - 5), int(placeholder["y"] - 5))
@@ -159,8 +148,8 @@ class CompareImage:
                         images_with_placeholders[pagenumber], start_point, end_point, (255, 0, 0), -1
                     )
                 except IndexError:
-                    print("Page ", pagenumber, " does not exist in document")
-                    print("Placeholder ", placeholder, " could not be applied")
+                    logger.warn(f"Page {pagenumber} does not exist in document")
+                    logger.warn(f"Placeholder {placeholder} could not be applied")
         return images_with_placeholders
 
     def load_image_into_array(self):
@@ -179,4 +168,4 @@ class CompareImage:
         if (self.placeholder_file is not None) or (self.mask is not None):
             self.identify_placeholders()
         if self.placeholders != []:
-            print(f"Identified Masks: {self.placeholders}")
+            logger.info(f"Identified Masks: {self.placeholders}")
