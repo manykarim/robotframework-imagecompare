@@ -79,18 +79,29 @@ def tests(context):
 
 @task
 def libdoc(context):
+    """Generate the keyword documentation into site/ (published to GitHub Pages by CI)."""
     print(f"Generating libdoc for library version {VERSION}")
-    target = f"{ROOT}/docs/imagecompare.html"
-    cmd = [
-        "python",
-        "-m",
-        "robot.libdoc",
-        "-n ImageCompare",
-        f"-v {VERSION}",
-        "ImageCompare",
-        target,
-    ]
-    subprocess.run(" ".join(cmd), shell=True, check=False)
+    site = pathlib.Path(ROOT) / "site"
+    site.mkdir(exist_ok=True)
+    _run(
+        [
+            PYTHON,
+            "-m",
+            "robot.libdoc",
+            "--name",
+            "ImageCompare",
+            "--version",
+            VERSION,
+            "ImageCompare",
+            str(site / "imagecompare.html"),
+        ]
+    )
+    (site / "index.html").write_text(
+        '<!DOCTYPE html>\n<meta charset="utf-8">\n<title>ImageCompare</title>\n'
+        '<meta http-equiv="refresh" content="0; url=imagecompare.html">\n'
+        '<a href="imagecompare.html">ImageCompare keyword documentation</a>\n',
+        encoding="utf-8",
+    )
 
 
 @task
