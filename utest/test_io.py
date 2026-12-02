@@ -82,7 +82,8 @@ def _opaque_cases(tmp_path):
 )
 def test_load_matches_imread_for_opaque_images(tmp_path, case):
     path = _opaque_cases(tmp_path)[case]
-    expected = cv2.imread(str(path))
+    # imdecode(IMREAD_COLOR) of the bytes is what cv2.imread returns, also for non-ASCII temp paths.
+    expected = cv2.imdecode(np.fromfile(str(path), np.uint8), cv2.IMREAD_COLOR)
     loaded = load_image(path)
     assert loaded.dtype == np.uint8
     assert loaded.shape == expected.shape
@@ -114,6 +115,59 @@ def test_load_hidden_colour_under_full_transparency(tmp_path):
     b = load_image(_encode(tmp_path / "red.png", red))
     assert np.array_equal(a, b)
     assert (a[:, 16:] == 255).all()
+
+
+@pytest.mark.parametrize(
+    ("colour", "alpha", "expected"), [((200, 100, 50), 128, (227, 177, 152)), ((0, 0, 255), 64, (191, 191, 255))]
+)
+def test_load_partial_alpha_blends_the_colour(tmp_path, colour, alpha, expected):
+    image = np.zeros((8, 8, 4), np.uint8)
+    image[..., :3] = colour
+    image[..., 3] = alpha
+    loaded = load_image(_encode(tmp_path / "partial.png", image))
+    assert np.abs(loaded.astype(int) - expected).max() <= 1
+
+
+def test_load_gray_alpha_png(tmp_path):
+    # Colour type 4 (gray + alpha), written by hand: gray 0 at alpha 0 and at alpha 255.
+    path = _png(tmp_path / "gray_alpha.png", [[0, 0, 0, 255] * 4] * 4, 4)
+    loaded = load_image(path)
+    assert (loaded[:, 0::2] == 255).all() and (loaded[:, 1::2] == 0).all()
+
+
+def test_load_rgb_with_trns_colour_key(tmp_path):
+    # RGB PNG whose pure red is declared transparent by a tRNS colour key.
+    path = _png(
+        tmp_path / "rgb_trns.png",
+        [[255, 0, 0, 0, 0, 255] * 4] * 4,
+        2,
+        [_png_chunk(b"tRNS", struct.pack(">HHH", 255, 0, 0))],
+    )
+    loaded = load_image(path)
+    assert (loaded[:, 0::2] == 255).all()  # transparent red -> white
+    assert (loaded[:, 1::2] == (255, 0, 0)).all()  # opaque blue (BGR)
+
+
+def test_load_webp_with_alpha(tmp_path):
+    image = np.zeros((16, 16, 4), np.uint8)
+    image[..., :3] = (0, 0, 255)
+    image[:, 8:, 3] = 255
+    path = _encode(tmp_path / "alpha.webp", image, params=[cv2.IMWRITE_WEBP_QUALITY, 101])
+    loaded = load_image(path)
+    assert (loaded[:, :8] == 255).all()
+    assert (loaded[:, 8:] == (0, 0, 255)).all()
+
+
+def test_load_unreadable_file_is_an_assertion(tmp_path, monkeypatch):
+    path = tmp_path / "locked.png"
+    path.write_bytes(b"\x89PNG")
+
+    def denied(*args, **kwargs):
+        raise PermissionError("access denied")
+
+    monkeypatch.setattr("ImageCompare.io.np.fromfile", denied)
+    with pytest.raises(AssertionError, match="The candidate file can't be read: .*access denied"):
+        load_image(path, "candidate")
 
 
 @pytest.mark.parametrize("alpha", [127, 128])

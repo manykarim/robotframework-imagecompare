@@ -62,6 +62,10 @@ A new `ImageCompare/io.py` holds `load_image(path, role)`, called by `CompareIma
 - [Extra decode for rare formats without alpha] → Only WebP/TIFF/etc.; one more decode of a usually small file.
 - [Reading the whole file into memory before decoding] → `imread` does the same internally; no change in peak memory.
 
+## Cross-review (agy, plan mode, after the merge)
+
+This change was merged (PR #10) before the agy review; the review ran afterwards on the merged diff and the current code. No spec scenario of this change was unmet. Fixed in a follow-up PR: an `OSError` while reading becomes an `AssertionError` naming the file; the PNG header scan uses a `memoryview` instead of copying the file; the generic decode path reuses `_decode_with_alpha`; tests for partial alpha on a non-black colour (they fail without the `* alpha` factor), gray+alpha PNG, RGB with a `tRNS` colour key and WebP with alpha; parity tests read their expected pixels with `imdecode`, so they also work on non-ASCII temp paths; the main image-loading spec says the missing-file messages *start with* the given text, since the reference-run change adds a hint. Not changed: tasks.md 2.2 mentions a suite setup where the suite creates its fixtures per test (equivalent).
+
 ## Migration Plan
 
 Ships in 0.3.0. No user action except for suites whose references rely on the hidden colour of transparent pixels (changelog note). Rollback: revert the commit.
