@@ -41,6 +41,10 @@ The prototype `docs/proposal/prototype/ImageCompare/masks.py` (127 lines) implem
 
 7. **Log resolved masks** with `logger.info("Masked areas (px): ...")` instead of `print('Identified Masks: ...')`, so users can check unit conversions.
 
+8. **Validation before anything else.** `load_masks` ends with `validate(masks)`, which runs the same checks as `resolve` on a 1×1 image, so a mask error is raised before the reference-run branch can copy a file and before any image is loaded. `CompareImage` keeps only loading (no mask state and no `DPI`); `Compare Images` resolves the rectangles from the reference size and applies them with `_apply_masks`.
+
+9. **Signature.** `placeholder_file` and `mask` are typed `str | dict | list | None`, so Robot passes dictionaries and lists through unchanged instead of converting them to strings.
+
 ## Risks / Trade-offs
 
 - [Rounding instead of truncation changes `mm`/`cm` masks by at most 1 px] → the 5 px margin absorbs it. Documented in the changelog.

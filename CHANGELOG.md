@@ -12,8 +12,15 @@
 - `DPI` is now honoured when converting `mm` and `cm` mask units to pixels. 0.2.0 ignored it and always used 72 DPI, which stays the default: suites that pass `DPI=` together with `mm`/`cm` masks get different mask sizes; omit `DPI` to keep the old sizes.
 - Import arguments are converted by Robot Framework: `show_diff=False` and `take_screenshots=False` are now false (0.2.0 treated any non-empty string as true), and `threshold=0.05` given in the import is used instead of crashing every comparison.
 
+- Invalid masks fail the keyword with an error naming the mask: an unknown `type`, `location` or `unit`, a `percent` outside 0–100, missing coordinates, an invalid `page`, a missing or invalid placeholder file, or an unparseable mask string. 0.2.0 compared without the mask or crashed with an unrelated error.
+- When both `placeholder_file` and `mask` are given, both are applied (0.2.0 ignored `mask`).
+- `mm`/`cm` mask coordinates are rounded once after conversion instead of truncated, so they can move by up to 1 px; the 5 px margin around masks absorbs that.
+
 ### Changes
 
+- `mask` accepts a JSON string, a dictionary, a list of dictionaries, or the shorthand `top:10;bottom:10`; `placeholder_file` also accepts mask data. 0.2.0 crashed on anything but a JSON string.
+- A mask `page` may be a number, a numeric string (as in the README example, which crashed in 0.2.0) or `all`; masks for other pages than 1 are skipped.
+- Masks are drawn on copies of the loaded images, and the masked areas are logged in pixels.
 - `Compare Images` accepts `threshold` and `DPI` for a single call; they don't change later calls.
 - `threshold` must be between 0.0 and 1.0, and `DPI` a positive whole number; other values fail with an error naming the argument.
 - Unknown import or `Compare Images` arguments (e.g. a misspelled `placeholderfile=`) are reported as warnings instead of being ignored silently.

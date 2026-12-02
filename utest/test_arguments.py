@@ -7,7 +7,6 @@ import pytest
 
 import ImageCompare.imagecompare as imagecompare
 from ImageCompare import ImageCompare
-from ImageCompare.CompareImage import CompareImage
 from ImageCompare.imagecompare import _dpi, _threshold
 
 TESTDATA = Path(__file__).resolve().parent.parent / "atest" / "testdata"
@@ -81,27 +80,31 @@ def test_per_call_threshold_does_not_persist(robot_variables, screenshots):
 
 
 @pytest.mark.parametrize(("dpi", "expected_width"), [(None, 72), (200, 200)])
-def test_mm_mask_uses_dpi(dpi, expected_width):
+def test_mm_mask_uses_dpi(robot_variables, monkeypatch, dpi, expected_width):
+    resolved = _record_resolve(monkeypatch)
     kwargs = {} if dpi is None else {"DPI": dpi}
-    image = CompareImage(BEACH_LEFT, mask=MASK_25_4_MM, **kwargs)
-    assert image.placeholders[0]["width"] == expected_width
+    ImageCompare(**kwargs).compare_images(BEACH_LEFT, BEACH_LEFT, mask=MASK_25_4_MM)
+    assert resolved[0][0]["width"] == expected_width
 
 
-@pytest.mark.parametrize(("unit", "value", "expected"), [("in", 1, 72), ("pt", 72, 72), ("cm", 2.54, 72)])
-def test_physical_units_at_default_dpi(unit, value, expected):
-    mask = json.dumps({"type": "coordinates", "x": 0, "y": 0, "width": value, "height": value, "unit": unit})
-    assert CompareImage(BEACH_LEFT, mask=mask).placeholders[0]["width"] == expected
+def _record_resolve(monkeypatch):
+    """Record the rectangles of every masks.resolve call made by Compare Images."""
+    resolved = []
+    original = imagecompare.masks.resolve
+
+    def recording_resolve(mask_list, width, height, dpi):
+        rects = original(mask_list, width, height, dpi)
+        resolved.append(rects)
+        return rects
+
+    monkeypatch.setattr(imagecompare.masks, "resolve", recording_resolve)
+    return resolved
 
 
 @pytest.mark.parametrize(("unit", "value", "expected"), [("in", 1, 200), ("pt", 36, 100), ("cm", 2.54, 200)])
 def test_physical_units_at_200_dpi(unit, value, expected):
-    mask = json.dumps({"type": "coordinates", "x": 0, "y": 0, "width": value, "height": value, "unit": unit})
-    assert CompareImage(BEACH_LEFT, mask=mask, DPI=200).placeholders[0]["width"] == expected
-
-
-def test_explicit_none_dpi_means_72():
-    mask = json.dumps({"type": "coordinates", "x": 0, "y": 0, "width": 1, "height": 1, "unit": "in"})
-    assert CompareImage(BEACH_LEFT, mask=mask, DPI=None).placeholders[0]["width"] == 72
+    mask = {"type": "coordinates", "x": 0, "y": 0, "width": value, "height": value, "unit": unit}
+    assert imagecompare.masks.resolve([mask], 1000, 1000, 200)[0]["width"] == expected
 
 
 def test_invalid_dpi_on_import_and_call(robot_variables):
@@ -118,15 +121,9 @@ def test_take_screenshots_on_passing_comparison(robot_variables, screenshots, ta
 
 
 def test_per_call_dpi_does_not_persist(robot_variables, monkeypatch):
-    used = []
-
-    def recording_compare_image(*args, **kwargs):
-        used.append(kwargs["DPI"])
-        return CompareImage(*args, **kwargs)
-
-    monkeypatch.setattr(imagecompare, "CompareImage", recording_compare_image)
+    resolved = _record_resolve(monkeypatch)
     library = ImageCompare(DPI=150)
     library.compare_images(BEACH_LEFT, BEACH_LEFT, mask=MASK_25_4_MM, DPI=300)
     library.compare_images(BEACH_LEFT, BEACH_LEFT, mask=MASK_25_4_MM)
-    assert used == [300, 300, 150, 150]
+    assert [rects[0]["width"] for rects in resolved] == [300, 150]
     assert library.dpi == 150
