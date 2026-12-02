@@ -38,6 +38,8 @@ The prototype (`docs/proposal/prototype/ImageCompare/imagecompare.py` on branch 
 
 8. **`check_for_differences(reference, candidate, threshold)`** takes the effective threshold as a parameter, so neither the score decision nor the highlight images read `self.threshold`.
 
+9. **Cross-review (agy, plan mode).** Found that `_dpi` converted `True` to 1 and truncated `72.5`, that an explicit `DPI=None` would crash `CompareImage`, and gaps in the tests (take_screenshots scenarios, no screenshots after a per-call threshold pass, units at a non-72 DPI, validation before loading). All were fixed in PR #11; booleans and fractional DPI values are now rejected.
+
 ## Risks / Trade-offs
 
 - [Suites that passed `DPI=` with `mm`/`cm` masks see different mask sizes] → changelog entry; this is the documented behaviour that never worked. Default unchanged.
