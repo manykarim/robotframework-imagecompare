@@ -102,7 +102,7 @@ jobs:
         # OpenSpec change replace-scikit-image-with-opencv-ssim drops imutils.
         run: |
           uv venv --python ${{ matrix.python-version }} wheels-venv
-          PY=$(ls wheels-venv/bin/python wheels-venv/Scripts/python.exe 2>/dev/null | head -1)
+          if [ -f wheels-venv/bin/python ]; then PY=wheels-venv/bin/python; else PY=wheels-venv/Scripts/python.exe; fi
           echo "PY=$PY" >> "$GITHUB_ENV"
           uv pip install --python "$PY" --only-binary :all: --no-binary imutils dist/*.whl
       - name: Acceptance tests against the installed package
