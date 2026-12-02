@@ -47,6 +47,16 @@ Distance = Euclidean norm of the offset from the template's original position. A
 
 `move_tolerance` must be an integer ≥ 0; `None` or `0` disables it. Negative values raise `ValueError` naming the argument.
 
+### Implementation notes
+
+- `diff.find_moved_offset` returns the offset `(dx, dy)`, so the comparison can reject an area found at (0, 0); `find_moved_distance` wraps it for the distance.
+- Movement is the last route in the comparison (after SSIM, block check, budgets and colour check), and it can relax any of their failures, because its own residual check is colour-aware.
+- `move_tolerance` is validated with the other arguments, before any file is read.
+
+### Cross-review (agy, plan mode)
+
+Found that passing comparisons did not log each region with its rectangle, distance and the tolerance (unmet logging requirement), and a real bug: `minMaxLoc` breaks ties toward the top-left, so a subtly recoloured region that is uniform along one axis (a full-width band) matched at a shifted offset instead of (0, 0) and passed as moved. Fixed: each region is logged (`Movement: area at (x, y) WxH moved d px, within the n px tolerance`, or the reason it was rejected); the original position wins a tie, so such a band is reported as changed in place. Also: `move_tolerance` is validated as a whole number ≥ 0, and tests cover the disabled default, 0, no changed areas, tiny templates and the rejection log.
+
 ## Risks / Trade-offs
 
 - [A large shift splits one element into many regions, which makes the search slower] → Each search is local and small. Measured cost is negligible next to SSIM on the E3 page.
