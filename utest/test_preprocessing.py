@@ -37,6 +37,27 @@ def test_without_flag_dimension_message_is_unchanged(robot_variables, write_imag
         ImageCompare().compare_images(BEACH_LEFT, small)
 
 
+def test_non_square_candidate_is_resized_to_reference_width_and_height(robot_variables, write_image, monkeypatch):
+    messages = []
+    monkeypatch.setattr(imagecompare.logger, "info", lambda m, html=False, **kw: messages.append(m))
+    wide = cv2.imread(BEACH_LEFT)[:300, :450]
+    reference = write_image("wide.png", wide)
+    small = write_image("wide_small.png", cv2.resize(wide, (225, 150), interpolation=cv2.INTER_AREA))
+    ImageCompare().compare_images(reference, small, resize_candidate=True, threshold=0.2)
+    assert any("from 225x150 to the reference size 450x300" in m for m in messages)
+
+
+def test_masks_are_applied_after_the_resize(robot_variables, write_image, monkeypatch):
+    shapes = []
+    real = ImageCompare._apply_masks
+    monkeypatch.setattr(
+        ImageCompare, "_apply_masks", lambda self, image, rects: shapes.append(image.shape) or real(self, image, rects)
+    )
+    small = write_image("small.png", cv2.resize(cv2.imread(BEACH_LEFT), (225, 225)))
+    ImageCompare().compare_images(BEACH_LEFT, small, resize_candidate=True, threshold=0.5, mask="top:10")
+    assert shapes == [(450, 450, 3), (450, 450, 3)]
+
+
 def test_masks_resolve_against_reference_size_after_resize(robot_variables, write_image, monkeypatch):
     resolved = []
     real = imagecompare.masks.resolve
@@ -123,6 +144,34 @@ def test_inverted_block_fails(robot_variables, write_image):
         ImageCompare().compare_images(*paths, threshold=0.5, block_based_ssim=True, check_color=False)
 
 
-def test_block_size_must_be_positive(robot_variables):
+@pytest.mark.parametrize("block_size", [0, -1, 32.5, True, "x"])
+def test_block_size_must_be_a_positive_whole_number(robot_variables, block_size):
     with pytest.raises(ValueError, match="block_size"):
-        ImageCompare().compare_images(BEACH_LEFT, BEACH_LEFT, block_based_ssim=True, block_size=0)
+        ImageCompare().compare_images(BEACH_LEFT, BEACH_LEFT, block_based_ssim=True, block_size=block_size)
+
+
+def test_block_size_is_configurable_and_logged(robot_variables, write_image, monkeypatch):
+    messages = []
+    monkeypatch.setattr(imagecompare.logger, "info", lambda m, html=False, **kw: messages.append(m))
+    page, changed = _a4_pair()
+    with pytest.raises(AssertionError, match="different"):
+        ImageCompare().compare_images(
+            write_image("page.png", page),
+            write_image("changed.png", changed),
+            threshold=0.002,
+            block_based_ssim=True,
+            block_size=64,
+        )
+    assert any("worst 64 px block score" in m for m in messages)
+
+
+def test_blur_does_not_change_pixel_budgets(robot_variables, write_image):
+    reference = np.full((120, 400, 3), 255, np.uint8)
+    candidate = reference.copy()
+    cv2.putText(reference, "Total 19.99 EUR", (20, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 0), 2, cv2.LINE_AA)
+    cv2.putText(candidate, "Total 18.99 EUR", (20, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 0), 2, cv2.LINE_AA)
+    count = int(np.count_nonzero(cv2.absdiff(reference, candidate).max(axis=2) > 20))
+    paths = write_image("r.png", reference), write_image("c.png", candidate)
+    ImageCompare().compare_images(*paths, blur=True, max_diff_pixels=count)
+    with pytest.raises(AssertionError, match="different"):
+        ImageCompare().compare_images(*paths, blur=True, max_diff_pixels=count - 1)

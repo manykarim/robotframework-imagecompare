@@ -60,6 +60,10 @@ The score is `1 − mean`, never `abs(...)`. A block whose structure is inverted
 - `block_size` is validated (≥ 1) with the other arguments, only when `block_based_ssim` is on, before any file is read.
 - The A4 fixture is generated in the tests (40 text lines, "CHANGED" added at x=1100, y=600).
 
+## Cross-review (agy, plan mode)
+
+The implementation notes were confirmed. Fixed: `block_size` is validated as a positive whole number (booleans, fractions and text rejected) on every call; tests for `block_size=64` and its log line, masks applied to the resized candidate, a non-square resize and its log line, and pixel budgets that count the unblurred images; the docs say that pixel budgets can still pass a comparison whose block check failed.
+
 ## Migration Plan
 
 Additive, ships in 0.4.0. No migration.

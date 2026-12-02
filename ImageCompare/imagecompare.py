@@ -324,7 +324,8 @@ class ImageCompare:
         ``threshold > 0`` (with ``0`` the overall score already fails on any change), and note that a block score is
         much more sensitive than the overall one: a JPEG q95 re-encode of an A4 page scored 0.0003 overall but
         0.0035 in its worst 32 px block. Block scores reuse the overall similarity map, so they differ slightly from
-        DocTest's, which recomputes SSIM per block. A block with inverted structure scores above 1 and always fails.
+        DocTest's, which recomputes SSIM per block. A block with inverted structure scores above 1 and always fails
+        the block check (pixel budgets can still let the comparison pass).
 
         *Pixel budgets.* When the difference score exceeds ``threshold``, ``max_diff_pixels`` and ``max_diff_ratio``
         let the comparison pass anyway if few enough pixels differ by more than ``pixel_intensity_threshold`` (in any
@@ -382,8 +383,7 @@ class ImageCompare:
         threshold = self.threshold if threshold is None else _threshold(threshold)
         dpi = self.dpi if DPI is None else _dpi(DPI)
         budget = _budget(max_diff_pixels, max_diff_ratio, pixel_intensity_threshold, ignore_antialiasing)
-        if block_based_ssim and int(block_size) < 1:
-            raise ValueError(f"block_size must be 1 or more, got {block_size}")
+        block_size = _whole_number("block_size", block_size, 1, None)
         # Validate masks before anything is compared or saved as a new reference.
         mask_list = masks.load_masks(placeholder_file, mask)
 
@@ -427,7 +427,7 @@ class ImageCompare:
                 check_color,
                 budget,
                 blur=blur,
-                block_size=int(block_size) if block_based_ssim else None,
+                block_size=block_size if block_based_ssim else None,
             )
         except ComparisonFailed as error:
             logger.info(f"Compare Images failed: {error} ({time.perf_counter() - tic:0.3f} s)")
