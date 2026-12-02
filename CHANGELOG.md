@@ -1,12 +1,30 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+## 0.4.0 (2026-12-02)
+
+First release since 0.2.0. It contains the work planned for 0.3.0 (Python support, OpenCV-only comparison, robustness fixes) and 0.4.0 (DocTest-compatible keywords and options).
 
 ### Breaking changes
 
+- Requires Python 3.11 or newer. Python 3.8–3.10 have reached end of life; their users keep getting 0.2.x from pip.
+- scikit-image and imutils are no longer installed with ImageCompare. Install them yourself if your own code imported `skimage` or `imutils` only because ImageCompare pulled them in.
+- Images with transparency are composited onto white before comparing. Comparisons involving transparent pixels can therefore get a different score than in 0.2.0, which compared whatever colour happened to be stored under those pixels. Check references with transparent areas once. Opaque images, including fully opaque PNGs with an alpha channel, give the same pixels and scores as before.
+- `DPI` is now honoured when converting `mm` and `cm` mask units to pixels. 0.2.0 ignored it and always used 72 DPI, which stays the default: suites that pass `DPI=` together with `mm`/`cm` masks get different mask sizes; omit `DPI` to keep the old sizes.
+- Import arguments are converted by Robot Framework: `show_diff=False` and `take_screenshots=False` are now false (0.2.0 treated any non-empty string as true), and `threshold=0.05` given in the import is used instead of crashing every comparison.
+- Invalid masks fail the keyword with an error naming the mask: an unknown `type`, `location` or `unit`, a `percent` outside 0–100, missing coordinates, an invalid `page`, a missing or invalid placeholder file, or an unparseable mask string. 0.2.0 compared without the mask or crashed with an unrelated error.
+- When both `placeholder_file` and `mask` are given, both are applied (0.2.0 ignored `mask`).
+- `mm`/`cm` mask coordinates are rounded once after conversion instead of truncated, so they can move by up to 1 px; the 5 px margin around masks absorbs that.
+- Masks of zero width or height (e.g. `percent: 0`) are left out; 0.2.0 still filled their 5 px margin. Negative sizes fail.
+- Placeholder files are read as UTF-8 (0.2.0 used the system encoding).
+- Only `"type": "coordinates"` and `"type": "area"` are accepted.
+- `${REFERENCE_RUN}` follows Robot Framework's truth rules: `--variable REFERENCE_RUN:False` (or `no`, `off`, `0`) no longer overwrites references and passes; differences now fail as in a normal run.
+- In a reference run an existing reference is compared first and replaced only when the comparison would fail. Identical references are no longer rewritten.
+- Without a reference run, a missing reference fails with a message that explains how to create it. The documentation claimed it would pass; it never did.
+- `screenshot_format` accepts only `jpg`, `jpeg` (saved as `jpg`) and `png`; other values fail the import. 0.2.0 meant to fall back to `jpg` but wrote whatever was given.
+- The difference rectangles in failure screenshots come from the per-pixel colour difference instead of a threshold of the SSIM map, so they are tighter and also mark tiny changes. The undocumented `EXTENSION` environment variable is gone. Pass/fail results are unchanged.
 - `Compare Images` also fails on colour changes that keep the brightness (e.g. a red status badge turning a green of the same brightness), which the grayscale difference score can't see. Such comparisons passed before. Use `check_color=False` to compare brightness only. JPEG re-encodes and anti-aliasing noise are not reported as colour changes.
 
-### Changes
+### New features
 
 - New setter keywords with DocTest `VisualTest` names: `Set Threshold`, `Set Take Screenshots`, `Set Show Diff`, `Set Screenshot Format`, `Set Embed Screenshots` and `Set Screenshot Dir`. Values last until the end of the current test.
 - New `Compare Images` arguments from DocTest: `max_diff_pixels` and `max_diff_ratio` (pixel budgets that let a comparison pass when few pixels differ), `pixel_intensity_threshold` (default 20) and `ignore_antialiasing`. Defaults are unchanged and strict; the keyword docs show measured trade-offs.
@@ -17,33 +35,7 @@
 - New keyword `Image Should Contain Template` (DocTest name and arguments, template matching only): finds a template image in a larger image, optionally cropped with `tpl_crop_x1`..`tpl_crop_y2`, and returns `pt1`, `pt2` and `confidence`. Exact matches pass on OpenCV 4 and 5.
 - New import argument `screenshot_dir`: the folder for screenshot files, relative to the log folder (default `screenshots`) or absolute.
 
-## 0.3.0 (unreleased)
-
-### Breaking changes
-
-- Requires Python 3.11 or newer. Python 3.8–3.10 have reached end of life; their users keep getting 0.2.x from pip.
-- scikit-image and imutils are no longer installed with ImageCompare. Install them yourself if your own code imported `skimage` or `imutils` only because ImageCompare pulled them in.
-
-- Images with transparency are composited onto white before comparing. Comparisons involving transparent pixels can therefore get a different score than in 0.2.0, which compared whatever colour happened to be stored under those pixels. Check references with transparent areas once. Opaque images, including fully opaque PNGs with an alpha channel, give the same pixels and scores as before.
-
-- `DPI` is now honoured when converting `mm` and `cm` mask units to pixels. 0.2.0 ignored it and always used 72 DPI, which stays the default: suites that pass `DPI=` together with `mm`/`cm` masks get different mask sizes; omit `DPI` to keep the old sizes.
-- Import arguments are converted by Robot Framework: `show_diff=False` and `take_screenshots=False` are now false (0.2.0 treated any non-empty string as true), and `threshold=0.05` given in the import is used instead of crashing every comparison.
-
-- Invalid masks fail the keyword with an error naming the mask: an unknown `type`, `location` or `unit`, a `percent` outside 0–100, missing coordinates, an invalid `page`, a missing or invalid placeholder file, or an unparseable mask string. 0.2.0 compared without the mask or crashed with an unrelated error.
-- When both `placeholder_file` and `mask` are given, both are applied (0.2.0 ignored `mask`).
-- `mm`/`cm` mask coordinates are rounded once after conversion instead of truncated, so they can move by up to 1 px; the 5 px margin around masks absorbs that.
-- Masks of zero width or height (e.g. `percent: 0`) are left out; 0.2.0 still filled their 5 px margin. Negative sizes fail.
-- Placeholder files are read as UTF-8 (0.2.0 used the system encoding).
-- Only `"type": "coordinates"` and `"type": "area"` are accepted.
-
-- `${REFERENCE_RUN}` follows Robot Framework's truth rules: `--variable REFERENCE_RUN:False` (or `no`, `off`, `0`) no longer overwrites references and passes; differences now fail as in a normal run.
-- In a reference run an existing reference is compared first and replaced only when the comparison would fail. Identical references are no longer rewritten.
-- Without a reference run, a missing reference fails with a message that explains how to create it. The documentation claimed it would pass; it never did.
-
-- `screenshot_format` accepts only `jpg`, `jpeg` (saved as `jpg`) and `png`; other values fail the import. 0.2.0 meant to fall back to `jpg` but wrote whatever was given.
-- The difference rectangles in failure screenshots come from the per-pixel colour difference instead of a threshold of the SSIM map, so they are tighter and also mark tiny changes. The undocumented `EXTENSION` environment variable is gone. Pass/fail results are unchanged.
-
-### Changes
+### Changes and fixes
 
 - Every comparison logs one line with the outcome, difference score, threshold, number of changed pixels and elapsed time.
 - Images with different sizes are logged as one side-by-side image, padded to the same height.
