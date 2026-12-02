@@ -37,13 +37,9 @@ def load_image(path, role="image"):
     header = data[:8].tobytes()
     if header.startswith(JPEG_SIGNATURE) or header.startswith(BMP_SIGNATURE):
         return _decode_color(data, path)
-    if header == PNG_SIGNATURE:
-        has_alpha = _png_has_alpha(data)
-        if has_alpha is False:
-            return _decode_color(data, path)
-        if has_alpha:
-            return _decode_with_alpha(data, path)
-    # Other formats (WebP, TIFF, ...) or a PNG header that could not be parsed.
+    if header == PNG_SIGNATURE and _png_has_alpha(data) is False:
+        return _decode_color(data, path)
+    # PNGs with alpha, other formats (WebP, TIFF, ...) and PNG headers that could not be parsed.
     return _decode_with_alpha(data, path)
 
 
