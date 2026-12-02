@@ -37,6 +37,12 @@
       "type": "Union[int, None]"
     },
     {
+      "default": "True",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "check_color",
+      "type": "bool"
+    },
+    {
       "default": null,
       "kind": "VAR_NAMED",
       "name": "kwargs",

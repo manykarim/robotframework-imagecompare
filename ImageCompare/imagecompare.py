@@ -248,6 +248,7 @@ class ImageCompare:
         mask: str | dict | list | None = None,
         threshold: float | None = None,
         DPI: int | None = None,
+        check_color: bool = True,
         **kwargs,
     ):
         """Compares the images ``reference_image`` and ``test_image``.
@@ -260,6 +261,7 @@ class ImageCompare:
         | ``mask`` | Masks as a JSON string, a dictionary, a list of dictionaries or the shorthand ``top:10;bottom:10``. Combined with ``placeholder_file``. |
         | ``threshold`` | Threshold for this call only, between ``0.0`` and ``1.0``. Default: the library ``threshold``. |
         | ``DPI`` | Resolution for mask units such as ``mm`` for this call only. Default: the library ``DPI`` (72). |
+        | ``check_color`` | Also fail on colour changes that keep the brightness, see below. Default ``True``. |
 
         Unknown arguments are ignored with a warning in the log.
 
@@ -269,6 +271,13 @@ class ImageCompare:
         - Transparent pixels are composited onto white, so the colour stored under fully transparent pixels does not matter.
         - Grayscale and 16-bit images are converted to 8-bit colour, and the EXIF orientation of photos is applied.
         - Only the first page or frame of multi-page files (e.g. TIFF) is compared.
+
+        *Colour changes.* The difference score compares brightness only, so a change from red to a green of the
+        same brightness would not show up in it. With ``check_color`` (default) the keyword also counts pixels whose
+        colour changed while their brightness did not, averaged over 7x7 pixel neighbourhoods so that JPEG and
+        anti-aliasing noise is ignored, and fails when their share of all pixels exceeds ``threshold``. Changes
+        smaller than about 7x7 pixels can be missed. Use ``check_color=False`` to compare brightness only, as 0.3
+        and earlier did.
 
         *Logging.* Every comparison logs one line with the outcome, the difference score, the threshold, the
         number of changed pixels and the elapsed time (or that the images are pixel-identical or differ in size).
@@ -338,7 +347,7 @@ class ImageCompare:
             candidate = self._apply_masks(candidate, rects)
 
         try:
-            result = self.check_for_differences(reference, candidate, threshold)
+            result = self.check_for_differences(reference, candidate, threshold, check_color)
         except ComparisonFailed as error:
             logger.info(f"Compare Images failed: {error} ({time.perf_counter() - tic:0.3f} s)")
             # Different dimensions or too small to analyse: in a reference run the candidate is the new baseline.
@@ -606,7 +615,7 @@ class ImageCompare:
             suffix,
         )
 
-    def check_for_differences(self, reference, candidate, threshold):
+    def check_for_differences(self, reference, candidate, threshold, check_color=True):
         """Compare two loaded images and log the screenshots.
 
         Returns a dict with ``similar``, ``score`` (``1 - SSIM``), ``threshold``, ``changed_pixels`` and a
@@ -644,8 +653,16 @@ class ImageCompare:
         difference = diff.color_difference(reference, candidate)
         changed_pixels = int(np.count_nonzero(difference))
         similar = score <= threshold
+        notes = []
+        if similar and check_color:
+            # Grayscale SSIM can't see colour changes that keep the brightness.
+            color_only = diff.color_only_pixels(reference, candidate)
+            if color_only / difference.size > threshold:
+                similar = False
+                notes.append(f"{color_only} pixels changed colour without changing brightness")
         outcome = "passed" if similar else "failed"
         summary = f"{outcome}: difference score {score:.10f}, threshold {threshold}, {changed_pixels} changed pixels"
+        summary += "".join(f"; {note}" for note in notes)
 
         if not similar:
             self._log_differences(reference, candidate, difference)
