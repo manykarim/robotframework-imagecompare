@@ -50,6 +50,7 @@ A new `ImageCompare/io.py` holds `load_image(path, role)`, called by `CompareIma
 - Alpha: BGRA images with different colours under α = 0 compare equal; opaque BGRA equals BGR; 50% black → 127/128.
 - Parity: for generated gray, 16-bit RGB, 16-bit gray and 8-bit RGB PNGs, and a JPEG with EXIF orientation 6 (built by inserting a minimal APP1 segment), `load_image` equals `cv2.imread(path)` pixel for pixel (ASCII path).
 - Errors: missing, 0-byte, text-as-`.jpg`, directory path.
+- Palette and gray PNGs with `tRNS` are written by a small PNG writer in the test (OpenCV can't write them, and Pillow is not a dependency). Extra cases beyond the plan: BMP and lossless WebP parity, a float32 TIFF with alpha, and a truncated PNG.
 
 ## Risks / Trade-offs
 
