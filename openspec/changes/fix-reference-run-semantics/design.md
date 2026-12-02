@@ -44,6 +44,10 @@ So any non-empty string, including `"False"`, copies the candidate unconditional
 
 5. **Docstring:** the misleading table row "(not existing) | Will always return passed" is replaced by rows that describe both modes. A short "Reference runs" section documents the variable, the import argument and the keyword.
 
+6. **`ComparisonFailed(AssertionError)`** marks the failures that are not a score above the threshold: different dimensions and differing images under 11×11 pixels. Messages are unchanged; `compare_images` catches it to promote in a reference run (a new baseline may have a new size) and re-raises it otherwise.
+
+7. **Where the reference-run docs live.** Libdoc does not show the module docstring (its intro is empty), so the reference-run rules are documented in the `Compare Images` keyword docs, referenced from the `reference_run` import argument and `Set Reference Run`, and in a "Reference runs" section of the README.
+
 ## Risks / Trade-offs
 
 - [Suites that relied on `REFERENCE_RUN:False` overwriting references] → this was a silent false pass. The changelog explains the new behaviour.
