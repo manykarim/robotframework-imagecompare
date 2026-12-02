@@ -34,7 +34,7 @@ def test_passes_within_threshold(robot_variables, screenshots):
 def test_score_is_one_minus_ssim(robot_variables):
     reference = cv2.imread(BEACH_LEFT)
     candidate = cv2.imread(BEACH_RIGHT)
-    score = ImageCompare(threshold=1).check_for_differences(reference, candidate)
+    score = ImageCompare().check_for_differences(reference, candidate, threshold=1)
     assert score == pytest.approx(0.0183035356, abs=1e-9)
 
 
@@ -44,7 +44,7 @@ def test_identical_images_take_the_fast_path(robot_variables, screenshots, monke
 
     monkeypatch.setattr("ImageCompare.ssim.structural_similarity", fail)
     image = cv2.imread(BEACH_LEFT)
-    assert ImageCompare().check_for_differences(image, image.copy()) == 0
+    assert ImageCompare().check_for_differences(image, image.copy(), threshold=0) == 0
     assert screenshots() == []
 
 

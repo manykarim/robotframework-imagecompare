@@ -4,13 +4,37 @@
       "default": null,
       "kind": "POSITIONAL_OR_NAMED",
       "name": "reference_image",
-      "type": null
+      "type": "str"
     },
     {
       "default": null,
       "kind": "POSITIONAL_OR_NAMED",
       "name": "test_image",
-      "type": null
+      "type": "str"
+    },
+    {
+      "default": "None",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "placeholder_file",
+      "type": "Union[str, None]"
+    },
+    {
+      "default": "None",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "mask",
+      "type": "Union[str, None]"
+    },
+    {
+      "default": "None",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "threshold",
+      "type": "Union[float, None]"
+    },
+    {
+      "default": "None",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "DPI",
+      "type": "Union[int, None]"
     },
     {
       "default": null,
@@ -20,6 +44,36 @@
     }
   ],
   "__init__": [
+    {
+      "default": "0.0",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "threshold",
+      "type": "float"
+    },
+    {
+      "default": "False",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "take_screenshots",
+      "type": "bool"
+    },
+    {
+      "default": "False",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "show_diff",
+      "type": "bool"
+    },
+    {
+      "default": "jpg",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "screenshot_format",
+      "type": "str"
+    },
+    {
+      "default": "None",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "DPI",
+      "type": "Union[int, None]"
+    },
     {
       "default": null,
       "kind": "VAR_NAMED",
