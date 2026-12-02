@@ -39,6 +39,8 @@ The `utest`/`atest` split follows the Robot Framework convention that DocTest al
 ### Ruff
 `ruff check` and `ruff format --check` run in CI with a moderate rule set (`E`, `F`, `I`, `B`, `UP`). The legacy unused and star imports in `CompareImage.py`/`imagecompare.py` (D18) get temporary `per-file-ignores`, which `replace-scikit-image-with-opencv-ssim` removes when it deletes that code. Formatting the legacy modules is done once in its own commit so later diffs stay readable.
 
+As applied: line length 120 and `target-version = "py311"`, matching DocTest. The legacy modules needed more temporary ignores than the unused/star imports: B015 is the D10 no-op format check, so fixing it here would change behaviour that `fix-screenshot-logging` owns. E722, B006, B905, E712, F811 and E501 (docstring tables) sit in code that later changes rewrite. Only behaviour-neutral auto-fixes were applied (import order, f-strings, `object` base class, `IOError` → `OSError` alias, unused `err` names). `include` is limited to Python files, because ruff also formats Python code blocks in Markdown. That would rewrite the generated `docs/README.md` (making its JSON example invalid) and the legacy code quoted in OpenSpec documents.
+
 ### CI matrix (GitHub Actions)
 All jobs use `astral-sh/setup-uv` (SHA-pinned, as in DocTest) and run commands through `uv run --locked`.
 - `test` job: ubuntu-latest × Python 3.11, 3.12, 3.13, 3.14, 3.15 (`uv sync --locked --python <v>`); plus windows-latest and macos-latest on 3.13. Runs `uvx ruff`, utest, atest and the signature test.

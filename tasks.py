@@ -3,10 +3,11 @@ import subprocess
 
 from invoke import task
 
-from ImageCompare import imagecompare
 from ImageCompare import __version__ as VERSION
+from ImageCompare import imagecompare
 
 ROOT = pathlib.Path(__file__).parent.resolve().as_posix()
+
 
 @task
 def atests(context):
@@ -22,11 +23,13 @@ def atests(context):
     ]
     subprocess.run(" ".join(cmd), shell=True, check=False)
 
+
 @task(atests)
 def tests(context):
     subprocess.run("coverage combine", shell=True, check=False)
     subprocess.run("coverage report", shell=True, check=False)
     subprocess.run("coverage html", shell=True, check=False)
+
 
 @task
 def libdoc(context):
@@ -42,6 +45,7 @@ def libdoc(context):
         target,
     ]
     subprocess.run(" ".join(cmd), shell=True, check=False)
+
 
 @task
 def readme(context):
