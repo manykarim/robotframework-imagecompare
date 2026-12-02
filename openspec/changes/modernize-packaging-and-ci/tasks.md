@@ -13,7 +13,7 @@
 - [x] 2.1 Create `utest/conftest.py` with generated-image fixtures (solid, gradient, text-on-white images written to `tmp_path`) and `utest/test_package.py` asserting `ImageCompare.__version__ == ImageCompare.ImageCompare.ROBOT_LIBRARY_VERSION`; verify `uv run pytest utest` passes
 - [x] 2.2 Add `utest/test_keyword_signatures.py` plus the generated `utest/keyword_signatures.json` (names, argument names/kinds/types/defaults, sorted); verify the test passes, and fails when a keyword argument is renamed locally
 - [x] 2.3 Add ruff configuration (`E,F,I,B,UP`, line length matching the formatted code, temporary `per-file-ignores` for F401/F403/F405 in `CompareImage.py` and `imagecompare.py` with a comment pointing to `replace-scikit-image-with-opencv-ssim`), format the code in its own commit; set `target-version = "py311"`; verify `uv run ruff check .` and `uv run ruff format --check .` pass
-- [ ] 2.4 Update `tasks.py` with `utests`, `atests` (with `--pythonpath` to the repo root), `lint`, `signature [--update]` and `tests` (combined coverage with `fail_under` set to the measured value); verify `uv run invoke tests` runs both suites and prints a combined report
+- [x] 2.4 Update `tasks.py` with `utests`, `atests` (with `--pythonpath` to the repo root), `lint`, `signature [--update]` and `tests` (combined coverage with `fail_under` set to the measured value); verify `uv run invoke tests` runs both suites and prints a combined report
 
 ## 3. Documentation cleanup (D15)
 

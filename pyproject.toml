@@ -80,3 +80,11 @@ select = ["E", "F", "I", "B", "UP"]
 # Fixing them here would change behaviour; remove entries as those changes land.
 "ImageCompare/CompareImage.py" = ["F401", "F403", "F405", "F811", "E501", "E722", "B006", "B905", "E712", "B015"]
 "ImageCompare/imagecompare.py" = ["F401", "F403", "F405", "F811", "E501", "E722", "B006", "B905", "E712", "B015"]
+
+[tool.coverage.run]
+source = ["ImageCompare"]
+parallel = true
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 75
