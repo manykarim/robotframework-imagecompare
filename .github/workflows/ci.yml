@@ -71,8 +71,11 @@ jobs:
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: "3.13"
-      - name: Show OpenCV version
-        run: uv run --locked --with "opencv-python-headless${{ matrix.opencv }}" python -c "import cv2; print(cv2.__version__)"
+      - name: Check the OpenCV major version
+        run: >-
+          uv run --locked --with "opencv-python-headless${{ matrix.opencv }}" --with scikit-image
+          python -c "import cv2; major = int(cv2.__version__.split('.')[0]); print(cv2.__version__);
+          assert (major < 5) == ('${{ matrix.opencv }}' == '<5'), cv2.__version__"
       - name: Unit tests
         run: uv run --locked --with "opencv-python-headless${{ matrix.opencv }}" --with scikit-image pytest utest
       - name: Acceptance tests

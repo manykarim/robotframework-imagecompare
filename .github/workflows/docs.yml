@@ -1,12 +1,16 @@
 # Publishes the keyword documentation (libdoc) to GitHub Pages:
 # https://manykarim.github.io/robotframework-imagecompare/imagecompare.html
 # Requires Settings -> Pages -> Source: "GitHub Actions".
+# Runs after a tag release was uploaded to PyPI, or manually. It builds the docs from the released commit.
+# A workflow_run job runs in the context of the default branch, which the github-pages environment allows;
+# a "release" trigger would run on the tag ref, which that environment rejects.
 
 name: Docs
 
 on:
-  release:
-    types: [published]
+  workflow_run:
+    workflows: ["Upload Python Package"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -18,9 +22,16 @@ concurrency:
 
 jobs:
   build:
+    # After the upload workflow only for a successful tag release, not for dry runs or failures.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The released (tagged) commit after an upload; the selected branch for a manual run.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - name: Set up uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:

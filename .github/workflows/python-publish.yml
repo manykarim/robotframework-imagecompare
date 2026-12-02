@@ -3,8 +3,9 @@
 # The PyPI trusted publisher is registered for this file name (python-publish.yml)
 # and environment "pypi"; renaming either breaks publishing.
 #
-# Releases: push a tag "v<version>" matching ImageCompare/version.py, or run the
-# workflow manually (set dry-run to build and check without uploading).
+# Releases: push a tag "v<version>" matching ImageCompare/version.py. A manual run
+# is a dry run by default (build and check without uploading); uploading from a
+# manual run requires unticking dry-run and checks that the version is not on PyPI yet.
 
 name: Upload Python Package
 
@@ -16,16 +17,15 @@ on:
       dry-run:
         description: Build and check everything, but do not upload to PyPI
         type: boolean
-        default: false
+        default: true
+
+permissions:
+  contents: read
 
 jobs:
-  deploy:
+  build:
+    # Tests and build run without the OIDC permission; only the publish job can mint a PyPI token.
     runs-on: ubuntu-latest
-    environment: pypi
-    permissions:
-      contents: read
-      id-token: write
-
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up uv
@@ -42,9 +42,38 @@ jobs:
             echo "::error::Tag ${GITHUB_REF_NAME} does not match ImageCompare.__version__ ${version} (expected v${version})"
             exit 1
           fi
+      - name: Check a manual upload does not repeat a published version
+        if: github.event_name == 'workflow_dispatch' && !inputs.dry-run
+        run: |
+          version=$(uv run --locked python -c "import ImageCompare; print(ImageCompare.__version__)")
+          status=$(curl -s -o /dev/null -w "%{http_code}" "https://pypi.org/pypi/robotframework-imagecompare/${version}/json")
+          if [ "${status}" = "200" ]; then
+            echo "::error::Version ${version} is already on PyPI"
+            exit 1
+          fi
       - name: Tests
         run: uv run --locked invoke tests
       - name: Build package
         run: uv build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    # Also runs for dry runs: they exchange the OIDC token with PyPI, which checks the trusted-publisher setup.
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: Publish package
         run: uv publish --trusted-publishing always ${{ inputs.dry-run && '--dry-run' || '' }}

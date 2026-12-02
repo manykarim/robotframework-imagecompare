@@ -70,11 +70,14 @@ def tests(context):
             suite(context)
         except subprocess.CalledProcessError:
             failures.append(suite.__name__)
-    _run([PYTHON, "-m", "coverage", "combine"])
+    # Coverage problems must not hide failing suites, so the suites are reported first.
+    combined = _run([PYTHON, "-m", "coverage", "combine"], check=False)
     _run([PYTHON, "-m", "coverage", "html"], check=False)
-    _run([PYTHON, "-m", "coverage", "report"])
+    report = _run([PYTHON, "-m", "coverage", "report"], check=False)
     if failures:
         sys.exit(f"Failed suites: {', '.join(failures)}")
+    if combined.returncode or report.returncode:
+        sys.exit("Coverage could not be combined or is below fail_under (see the report above)")
 
 
 @task
@@ -90,8 +93,6 @@ def libdoc(context):
             "robot.libdoc",
             "--name",
             "ImageCompare",
-            "--version",
-            VERSION,
             "ImageCompare",
             str(site / "imagecompare.html"),
         ]
