@@ -453,7 +453,10 @@ class ImageCompare:
         """
         params = [cv2.IMWRITE_JPEG_QUALITY, 70] if self.screenshot_format == "jpg" else []
         if self.embed_screenshots:
-            ok, data = cv2.imencode(f".{self.screenshot_format}", image, params)
+            try:
+                ok, data = cv2.imencode(f".{self.screenshot_format}", image, params)
+            except cv2.error:
+                ok = False
             if not ok:
                 logger.warn(f"Could not encode screenshot{suffix} as {self.screenshot_format}")
                 return

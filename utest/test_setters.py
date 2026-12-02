@@ -1,8 +1,11 @@
 """Setter keywords, embedded screenshots and the screenshot directory."""
 
+import base64
 import re
 from pathlib import Path
 
+import cv2
+import numpy as np
 import pytest
 
 import ImageCompare.imagecompare as imagecompare
@@ -35,7 +38,31 @@ def test_embedded_screenshots(robot_variables, tmp_path, html_messages, screensh
         library.compare_images(BEACH_LEFT, BEACH_RIGHT)
     assert len(html_messages) == 2
     assert all(f'src="data:image/{mime};base64,' in message for message in html_messages)
+    assert not any("<a " in message for message in html_messages)
+    encoded = re.search(r"base64,([^\"]+)", html_messages[0]).group(1)
+    decoded = cv2.imdecode(np.frombuffer(base64.b64decode(encoded), np.uint8), cv2.IMREAD_COLOR)
+    assert decoded is not None and decoded.shape[0] == 450
     assert not (tmp_path / "screenshots").exists()
+
+
+def test_set_embed_screenshots_end_to_end(robot_variables, tmp_path, html_messages):
+    library = ImageCompare(take_screenshots=True)
+    library.set_embed_screenshots(True)
+    library.compare_images(BEACH_LEFT, BEACH_LEFT)
+    assert 'src="data:image/jpeg;base64,' in html_messages[0]
+    assert not (tmp_path / "screenshots").exists()
+
+
+def test_embedding_encode_error_warns(robot_variables, monkeypatch):
+    warnings = []
+    monkeypatch.setattr(imagecompare.logger, "warn", lambda m, *a, **k: warnings.append(m))
+
+    def broken(*args, **kwargs):
+        raise cv2.error("broken encoder")
+
+    monkeypatch.setattr(imagecompare.cv2, "imencode", broken)
+    ImageCompare(embed_screenshots=True)._log_image(np.zeros((10, 10, 3), np.uint8), "_x")
+    assert warnings and "Could not encode screenshot" in warnings[0]
 
 
 def _link(message):

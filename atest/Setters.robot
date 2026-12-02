@@ -30,9 +30,18 @@ Invalid setter values are rejected
 Set Take Screenshots False logs nothing for a passing comparison
     Remove Directory    ${OUTPUT DIR}${/}setters-screenshots    recursive=True
     Set Screenshot Dir    setters-screenshots
+    Set Take Screenshots    True
     Set Take Screenshots    False
     Compare Images    ${LEFT}    ${LEFT}
     Directory Should Not Exist    ${OUTPUT DIR}${/}setters-screenshots
+
+Set Embed Screenshots writes no files
+    Remove Directory    ${OUTPUT DIR}${/}setters-embedded    recursive=True
+    Set Screenshot Dir    setters-embedded
+    Set Embed Screenshots    True
+    Run Keyword And Expect Error    The compared images are different.
+    ...    Compare Images    ${LEFT}    ${RIGHT}
+    Directory Should Not Exist    ${OUTPUT DIR}${/}setters-embedded
 
 Set Show Diff logs the difference image
     Remove Directory    ${OUTPUT DIR}${/}setters-diff    recursive=True

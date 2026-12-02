@@ -15,10 +15,14 @@ String false keeps embedding off
     Should Be Equal    ${lib.embed_screenshots}    ${False}
 
 Failing comparison with embedded screenshots
+    Remove Directory    ${OUTPUT DIR}${/}embedded-never-written    recursive=True
+    Embedded.Set Screenshot Dir    embedded-never-written
     Run Keyword And Expect Error    The compared images are different.
     ...    Embedded.Compare Images    ${TESTDATA}/Beach_left.jpg    ${TESTDATA}/Beach_right.jpg
+    Directory Should Not Exist    ${OUTPUT DIR}${/}embedded-never-written
 
 Failing comparison with a screenshot directory
+    Remove Directory    ${OUTPUT DIR}${/}img    recursive=True
     Run Keyword And Expect Error    The compared images are different.
     ...    Folder.Compare Images    ${TESTDATA}/Beach_left.jpg    ${TESTDATA}/Beach_right.jpg
     ${files}=    List Files In Directory    ${OUTPUT DIR}${/}img${/}compare
