@@ -11,6 +11,7 @@ Every invalid definition raises a ``ValueError`` that names the offending mask o
 """
 
 import json
+import math
 import os
 
 LOCATIONS = ("top", "bottom", "left", "right")
@@ -50,17 +51,19 @@ def resolve(masks, width, height, dpi):
 def _resolve(masks, width, height, dpi):
     rects = []
     for entry in masks:
-        if not _applies_to_first_page(entry):
-            continue
+        # Every mask is validated, also those for other pages, which are then left out.
+        applies = _applies_to_first_page(entry)
         kind = str(entry.get("type", "")).lower()
-        if kind in ("coordinates", "coordinate"):
-            rects.append(_coordinates(entry, dpi))
+        if kind == "coordinates":
+            rect = _coordinates(entry, dpi)
         elif kind == "area":
-            rects.append(_area(entry, width, height))
+            rect = _area(entry, width, height)
         else:
             raise ValueError(
                 f"Unsupported mask type {entry.get('type')!r} in {entry}. Supported types: 'area', 'coordinates'."
             )
+        if applies:
+            rects.append(rect)
     return [rect for rect in rects if rect["width"] > 0 and rect["height"] > 0]
 
 
@@ -70,11 +73,15 @@ def _load_file(path):
         return path
     if not os.path.isfile(str(path)):
         raise ValueError(f"Placeholder file does not exist: {path}")
-    with open(str(path), encoding="utf-8") as handle:
-        try:
+    try:
+        with open(str(path), encoding="utf-8") as handle:
             return json.load(handle)
-        except json.JSONDecodeError as error:
-            raise ValueError(f"Placeholder file {path} is not valid JSON: {error}") from None
+    except json.JSONDecodeError as error:
+        raise ValueError(f"Placeholder file {path} is not valid JSON: {error}") from None
+    except UnicodeDecodeError as error:
+        raise ValueError(f"Placeholder file {path} is not UTF-8 text: {error}") from None
+    except OSError as error:
+        raise ValueError(f"Placeholder file {path} can't be read: {error}") from None
 
 
 def _parse(mask):
@@ -98,6 +105,10 @@ def _parse_shorthand(text):
                 f"(e.g. 'top:10;bottom:5'). Valid locations: {', '.join(LOCATIONS)}."
             )
         areas.append({"page": "all", "type": "area", "location": location, "percent": percent.strip()})
+    if not areas:
+        raise ValueError(
+            f"Mask {text!r} is neither JSON nor the 'location:percent' shorthand (e.g. 'top:10;bottom:5')."
+        )
     return areas
 
 
@@ -112,16 +123,26 @@ def _applies_to_first_page(entry):
     if page is None or str(page).strip().lower() == "all":
         return True
     try:
-        return int(page) == 1
-    except (TypeError, ValueError):
+        if isinstance(page, bool):
+            raise ValueError
+        number = float(page)
+        if number != int(number):
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
         raise ValueError(f"Invalid page {page!r} in mask {entry}: use a page number or 'all'.") from None
+    return int(number) == 1
 
 
 def _number(entry, key, value):
     try:
-        return float(value)
+        if isinstance(value, bool):
+            raise ValueError
+        number = float(value)
     except (TypeError, ValueError):
         raise ValueError(f"Mask {entry} has a non-numeric {key!r}: {value!r}.") from None
+    if not math.isfinite(number):
+        raise ValueError(f"Mask {entry} has a non-finite {key!r}: {value!r}.")
+    return number
 
 
 def _coordinates(entry, dpi):
@@ -132,8 +153,11 @@ def _coordinates(entry, dpi):
     if missing:
         raise ValueError(f"Coordinates mask {entry} is missing {', '.join(missing)}.")
     factor = 1.0 if UNITS[unit] is None else dpi / UNITS[unit]
+    values = {key: _number(entry, key, entry[key]) for key in COORDINATE_KEYS}
+    if values["width"] < 0 or values["height"] < 0:
+        raise ValueError(f"Coordinates mask {entry} has a negative width or height.")
     # Round once, after conversion: 25.4 mm at 200 DPI is exactly 200 px.
-    return {key: int(round(_number(entry, key, entry[key]) * factor)) for key in COORDINATE_KEYS}
+    return {key: int(round(value * factor)) for key, value in values.items()}
 
 
 def _area(entry, width, height):

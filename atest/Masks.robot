@@ -44,13 +44,25 @@ Unknown mask type is a clear error
     ...    Compare Images    ${LEFT}    ${DATE}    mask={"type": "areaa", "location": "top", "percent": 10}
 
 Difference inside a mask is ignored
-    ${reference}    ${inside}    ${outside}=    Create Margin Fixtures    ${FIXTURES}
+    ${reference}    ${inside}    ${outside}    ${band}=    Create Margin Fixtures    ${FIXTURES}
     Compare Images    ${reference}    ${inside}    mask=${MARGIN MASK}
 
 Difference 6 px outside a mask is detected
-    ${reference}    ${inside}    ${outside}=    Create Margin Fixtures    ${FIXTURES}
+    ${reference}    ${inside}    ${outside}    ${band}=    Create Margin Fixtures    ${FIXTURES}
     Run Keyword And Expect Error    The compared images are different.
     ...    Compare Images    ${reference}    ${outside}    mask=${MARGIN MASK}
+
+Difference in the 5 px margin is ignored
+    ${reference}    ${inside}    ${outside}    ${band}=    Create Margin Fixtures    ${FIXTURES}
+    Compare Images    ${reference}    ${band}    mask=${MARGIN MASK}
+
+Invalid mask fails before a reference run saves anything
+    ${reference}=    Set Variable    ${FIXTURES}${/}never_created.png
+    Remove File    ${reference}
+    Set Test Variable    ${REFERENCE_RUN}    True
+    Run Keyword And Expect Error    *Unsupported mask type*
+    ...    Compare Images    ${reference}    ${LEFT}    mask={"type": "areaa"}
+    File Should Not Exist    ${reference}
 
 README example
     [Documentation]    The mask example from the README, applied to the beach photo.

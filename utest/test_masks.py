@@ -101,11 +101,36 @@ def test_neither_json_nor_shorthand(text):
         ({"type": "coordinates", "x": 0, "y": 0, "width": 1}, "missing height"),
         ({"type": "area", "location": "top", "page": "first"}, "Invalid page 'first'"),
         ("top:abc", "non-numeric 'percent'"),
+        (";;", "neither JSON nor"),
+        ({"type": "coordinate", "x": 0, "y": 0, "width": 1, "height": 1}, "Unsupported mask type 'coordinate'"),
+        ({"type": "area", "location": "top", "page": True}, "Invalid page True"),
+        ({"type": "area", "location": "top", "page": 1.5}, "Invalid page 1.5"),
+        ({"type": "area", "location": "top", "percent": True}, "non-numeric 'percent'"),
+        ({"type": "coordinates", "x": float("nan"), "y": 0, "width": 1, "height": 1}, "non-finite 'x'"),
+        ({"type": "coordinates", "x": 0, "y": 0, "width": -5, "height": 1}, "negative width or height"),
+        # Masks for other pages are validated too, even though they are not applied.
+        ({"type": "areaa", "page": 2}, "Unsupported mask type 'areaa'"),
     ],
 )
 def test_invalid_masks_name_the_problem(mask, message):
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(ValueError, match=message) as error:
         load_masks(mask=mask)
+    if isinstance(mask, dict):
+        assert str(mask) in str(error.value)
+
+
+def test_placeholder_file_not_utf8(tmp_path):
+    path = tmp_path / "latin1.json"
+    path.write_bytes('{"type": "area", "location": "top", "name": "Kopfzeile ä"}'.encode("latin-1"))
+    with pytest.raises(ValueError, match="not UTF-8 text") as error:
+        load_masks(placeholder_file=str(path))
+    assert str(path) in str(error.value)
+
+
+@pytest.mark.parametrize(("unit", "value"), [("cm", 2.54), ("in", 1)])
+def test_cm_and_in_at_default_dpi(unit, value):
+    mask = {"type": "coordinates", "x": 0, "y": 0, "width": value, "height": value, "unit": unit}
+    assert resolve([mask], 100, 100, 72)[0]["width"] == 72
 
 
 # --- resolve ---------------------------------------------------------------------------
@@ -180,6 +205,21 @@ def test_masks_are_drawn_on_copies(robot_variables, monkeypatch):
         str(TESTDATA / "Beach_left.png"), str(TESTDATA / "Beach_date.png"), mask="top:10;bottom:10"
     )
     assert np.array_equal(loaded[0], original)
+    assert np.array_equal(loaded[1], cv2.imread(str(TESTDATA / "Beach_date.png")))
+
+
+def test_masked_areas_are_logged(robot_variables, monkeypatch):
+    from ImageCompare import imagecompare
+
+    messages = []
+    monkeypatch.setattr(imagecompare.logger, "info", lambda m, html=False, **kw: messages.append(m))
+    ImageCompare().compare_images(
+        str(TESTDATA / "Beach_left.png"), str(TESTDATA / "Beach_date.png"), mask="top:10;bottom:10"
+    )
+    assert (
+        "Masked areas (px): [{'x': 0, 'y': 0, 'width': 450, 'height': 45}, "
+        "{'x': 0, 'y': 405, 'width': 450, 'height': 45}]"
+    ) in messages
 
 
 def test_margin_extends_mask_by_5px():

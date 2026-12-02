@@ -45,6 +45,8 @@ The prototype `docs/proposal/prototype/ImageCompare/masks.py` (127 lines) implem
 
 9. **Signature.** `placeholder_file` and `mask` are typed `str | dict | list | None`, so Robot passes dictionaries and lists through unchanged instead of converting them to strings.
 
+10. **Cross-review (agy, plan mode).** Found that masks for other pages skipped validation, that booleans and fractional values were accepted as `page`, that negative sizes, `bool`/`NaN` numbers and `";"` slipped through, that the singular `coordinate` type was accepted, and that unreadable or non-UTF-8 files raised raw errors; plus missing tests and changelog entries. All fixed in PR #12. The suggestion to type the mask arguments `dict | list | str | None` (so tuples become lists) was not taken: Robot passes dictionaries and lists through unchanged already, and tuples are not a documented input.
+
 ## Risks / Trade-offs
 
 - [Rounding instead of truncation changes `mm`/`cm` masks by at most 1 px] → the 5 px margin absorbs it. Documented in the changelog.

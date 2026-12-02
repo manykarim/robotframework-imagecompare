@@ -15,6 +15,9 @@
 - Invalid masks fail the keyword with an error naming the mask: an unknown `type`, `location` or `unit`, a `percent` outside 0–100, missing coordinates, an invalid `page`, a missing or invalid placeholder file, or an unparseable mask string. 0.2.0 compared without the mask or crashed with an unrelated error.
 - When both `placeholder_file` and `mask` are given, both are applied (0.2.0 ignored `mask`).
 - `mm`/`cm` mask coordinates are rounded once after conversion instead of truncated, so they can move by up to 1 px; the 5 px margin around masks absorbs that.
+- Masks of zero width or height (e.g. `percent: 0`) are left out; 0.2.0 still filled their 5 px margin. Negative sizes fail.
+- Placeholder files are read as UTF-8 (0.2.0 used the system encoding).
+- Only `"type": "coordinates"` and `"type": "area"` are accepted.
 
 ### Changes
 
@@ -25,6 +28,7 @@
 - `threshold` must be between 0.0 and 1.0, and `DPI` a positive whole number; other values fail with an error naming the argument.
 - Unknown import or `Compare Images` arguments (e.g. a misspelled `placeholderfile=`) are reported as warnings instead of being ignored silently.
 - Coordinates masks also accept the units `pt` and `in`.
+- For Python code that uses `CompareImage` directly: it only loads images now; masks are handled by `ImageCompare.masks` and applied by the library.
 - For Python code that uses the library class directly: the `DPI` class attribute is now `DEFAULT_DPI`, the instance attribute `dpi`, and `check_for_differences` takes the threshold as an argument.
 - Files are read so that any path Python can open works, including paths with non-ASCII characters on Windows (`C:\Users\Müller\…`), which 0.2.0 reported as corrupt files.
 - A file that exists but can't be decoded (empty, truncated, not an image) fails with `No image could be read from <path>. Is the file corrupt or not an image?`.
