@@ -33,6 +33,8 @@
 - Screenshots are shown at most 50% wide and never upscaled, are written correctly to non-ASCII output paths, and a screenshot that can't be written is reported as a warning instead of breaking the comparison.
 - Screenshot links work under pabot when it runs with `--artifacts jpg,png --artifactsinsubfolders`; 0.2.0 links could not be rewritten by pabot.
 - With `show_diff`, the logged difference image is the per-pixel colour difference.
+- With `take_screenshots`, a failing comparison logs the outlined side-by-side image instead of an additional plain one; side-by-side images are labelled "Expected Result (Reference)" and "Actual Result (Candidate)".
+- For Python code that calls `check_for_differences`: it returns a dictionary (`similar`, `score`, `threshold`, `changed_pixels`, `summary`) instead of the score.
 - New `reference_run` import argument and `Set Reference Run` keyword to switch reference runs on or off regardless of `${REFERENCE_RUN}`.
 - A reference run creates missing parent directories of new references, and reports every created or replaced reference as a warning.
 - A missing, empty or unreadable candidate, or an invalid mask, fails a reference run instead of being saved as the new reference.

@@ -41,6 +41,8 @@ The prototype (`docs/proposal/prototype/ImageCompare/imagecompare.py` `_log_imag
 
 9. **Helpers live in `ImageCompare/diff.py`** (`grab_contours`, `color_difference`, `diff_rectangles`, `highlight`, `blend`, `concatenate_safely`), so later changes (pixel tolerance, block SSIM, move tolerance) extend one module. The unused `get_images_with_highlighted_differences`, `get_diff_rectangle`, `overlay_two_images` and `_create_directory` methods are removed. Only the `E501` ruff exception for docstring tables remains.
 
+10. **Cross-review (agy, plan mode).** Confirmed the double-quote/pabot spec change as sound. Found that `_log_image` crashed outside Robot (unguarded `${PABOTQUEUEINDEX}` lookup), that `..jpg` was accepted as a format, and test gaps: `href`, the `${LOG FILE}` = `NONE` fallback, the pabot scenario, outlines on both halves, and two rectangle tests. All fixed; the pabot scenario is now an automated test (`utest/test_pabot_links.py`, `robotframework-pabot` added to the dev group). The changelog now also lists the take_screenshots/label changes and the `check_for_differences` return type.
+
 ## Risks / Trade-offs
 
 - [A suite that sets `screenshot_format=gif` or `bmp` now fails at import] → The changelog notes this. The error names the argument and the accepted values.

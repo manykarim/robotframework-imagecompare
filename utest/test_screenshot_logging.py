@@ -30,7 +30,14 @@ def log(monkeypatch):
 
 
 def _links(messages):
-    return [re.search(r'src="([^"]+)"', message).group(1) for _, message, html in messages if html]
+    """Return the src of every logged image; the href must point at the same file."""
+    links = []
+    for _, message, html in messages:
+        if html:
+            src = re.search(r'src="([^"]+)"', message).group(1)
+            assert re.search(r'href="([^"]+)"', message).group(1) == src
+            links.append(src)
+    return links
 
 
 # --- screenshot_format -------------------------------------------------------------------
@@ -41,9 +48,23 @@ def test_format_accepted(value, expected):
     assert _format(value) == expected
 
 
-def test_format_rejected():
-    with pytest.raises(ValueError, match="screenshot_format.*'gif'"):
-        ImageCompare(screenshot_format="gif")
+@pytest.mark.parametrize("value", ["gif", "..jpg"])
+def test_format_rejected(value):
+    with pytest.raises(ValueError, match="screenshot_format"):
+        ImageCompare(screenshot_format=value)
+
+
+def test_log_file_none_falls_back_to_output_dir(robot_variables, tmp_path):
+    robot_variables["${LOG FILE}"] = "NONE"
+    robot_variables["${OUTPUTDIR}"] = str(tmp_path / "out")
+    ImageCompare(take_screenshots=True).compare_images(BEACH_LEFT, BEACH_LEFT)
+    assert len(list((tmp_path / "out" / "screenshots").iterdir())) == 1
+
+
+def test_log_image_outside_robot(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    ImageCompare(take_screenshots=True)._log_image(np.zeros((20, 20, 3), np.uint8), "_outside")
+    assert len(list((tmp_path / "screenshots").iterdir())) == 1
 
 
 @pytest.mark.parametrize(("value", "extension", "magic"), [("JPEG", ".jpg", b"\xff\xd8"), ("png", ".png", b"\x89PNG")])
@@ -116,6 +137,20 @@ def test_failing_comparison_logs(robot_variables, screenshots, show_diff, expect
     assert ("diff.jpg" in kinds) is show_diff
 
 
+def test_failure_outlines_both_halves(robot_variables, write_image, tmp_path):
+    reference = np.full((100, 100, 3), 255, np.uint8)
+    candidate = reference.copy()
+    candidate[40:60, 40:60] = 0
+    with pytest.raises(AssertionError):
+        ImageCompare(screenshot_format="png").compare_images(
+            write_image("r.png", reference), write_image("c.png", candidate)
+        )
+    (side_by_side,) = (tmp_path / "screenshots").glob("*_rectangles_concat.png")
+    image = cv2.imread(str(side_by_side))
+    red = (image[..., 2] > 200) & (image[..., 1] < 50) & (image[..., 0] < 50)
+    assert red[:, :100].any() and red[:, 100:].any()
+
+
 def test_dimension_mismatch_logs_one_side_by_side(robot_variables, screenshots, write_image, tmp_path):
     crop = write_image("crop.png", cv2.imread(BEACH_LEFT)[:200, :300])
     with pytest.raises(AssertionError, match="^The compared images have different dimensions:"):
@@ -170,13 +205,15 @@ def test_tiny_change_still_highlighted():
     candidate[100:103, 100:103] = 0
     (rect,) = diff.diff_rectangles(diff.color_difference(reference, candidate))
     assert rect["x"] <= 100 <= rect["x"] + rect["width"]
+    assert rect["y"] <= 100 <= rect["y"] + rect["height"]
 
 
 def test_small_regions_dropped_next_to_large_ones():
     reference, candidate = _pair()
     candidate[10:50, 10:50] = 0
     candidate[150:152, 150:152] = 0
-    assert len(diff.diff_rectangles(diff.color_difference(reference, candidate))) == 1
+    (rect,) = diff.diff_rectangles(diff.color_difference(reference, candidate))
+    assert rect["x"] <= 10 and rect["x"] + rect["width"] >= 50
 
 
 def test_identical_images_have_no_rectangles():

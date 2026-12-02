@@ -356,7 +356,10 @@ class ImageCompare:
         If the image can't be written, a warning names the path and no link is logged.
         """
         prefix = ""
-        pabot_index = BuiltIn().get_variable_value("${PABOTQUEUEINDEX}", None)
+        try:
+            pabot_index = BuiltIn().get_variable_value("${PABOTQUEUEINDEX}", None)
+        except RobotNotRunningError:
+            pabot_index = None
         if pabot_index is not None:
             prefix = f"{pabot_index}-"
         relative = self.SCREENSHOT_DIRECTORY / f"{prefix}{uuid.uuid4()}{suffix}.{self.screenshot_format}"
@@ -469,7 +472,7 @@ class ComparisonFailed(AssertionError):
 
 def _format(value):
     """Return ``jpg`` or ``png`` for a screenshot format (``jpeg`` and a leading dot accepted), or raise ``ValueError``."""
-    screenshot_format = str(value).strip().lower().lstrip(".")
+    screenshot_format = str(value).strip().lower().removeprefix(".")
     screenshot_format = "jpg" if screenshot_format == "jpeg" else screenshot_format
     if screenshot_format not in ("jpg", "png"):
         raise ValueError(f"screenshot_format must be 'jpg' or 'png', got {value!r}")
