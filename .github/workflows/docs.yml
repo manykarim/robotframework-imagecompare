@@ -1,10 +1,15 @@
 # Publishes the keyword documentation (libdoc) to GitHub Pages:
 # https://manykarim.github.io/robotframework-imagecompare/imagecompare.html
 # Requires Settings -> Pages -> Source: "GitHub Actions".
+# Runs after a tag release was uploaded to PyPI (workflow_run runs on the default branch, which the
+# github-pages environment allows), on a published GitHub release, or manually.
 
 name: Docs
 
 on:
+  workflow_run:
+    workflows: ["Upload Python Package"]
+    types: [completed]
   release:
     types: [published]
   workflow_dispatch:
@@ -18,6 +23,10 @@ concurrency:
 
 jobs:
   build:
+    # After the upload workflow only for a successful tag release, not for dry runs or failures.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

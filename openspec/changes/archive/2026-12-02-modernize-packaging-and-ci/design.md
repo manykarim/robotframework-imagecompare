@@ -66,6 +66,16 @@ Remove the `.pdf` and `contains_barcodes` rows from the `Compare Images` docstri
 - [OpenCV 5 wheels missing for some platform] → Only the dedicated `opencv` job requires 5.x; the main matrix takes whatever pip resolves.
 - [Signature snapshot creates merge conflicts between parallel changes] → It is a small, sorted JSON file; regenerate it with `invoke signature --update` after rebasing.
 
+## Cross-review (agy, plan mode, after the merge)
+
+This change was merged (PRs #6 and #8) before the agy review; the review ran afterwards on both diffs and the current repository. All packaging scenarios are met. Fixed in a follow-up PR:
+- `python-publish.yml` is split into a `build` job (lock check, tag check, tests, build; no OIDC permission) and a `publish` job (environment `pypi`, `id-token: write`) that only uploads the built artifact. The file name and the environment stay as registered with PyPI.
+- A manual run is a dry run by default; a manual upload first checks that the version is not on PyPI yet.
+- `docs.yml` also runs after a successful tag release of the upload workflow (`workflow_run`, which runs on the default branch that the `github-pages` environment allows), so tag-only releases update the docs.
+- `invoke tests` reports failing suites before a coverage error can hide them.
+- `invoke libdoc` lets libdoc read `ROBOT_LIBRARY_VERSION` (a test asserts it); the fixture test decodes the images; the CI `opencv` job asserts the OpenCV major version it installed.
+Not changed: pinning the `uv` binary version in `setup-uv`. Dependency versions are pinned by `uv.lock` and checked with `--locked`; pinning uv itself would need manual updates that Dependabot doesn't make.
+
 ## Migration Plan
 
 1. Merge this change; CI runs on the PR itself.
