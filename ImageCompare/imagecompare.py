@@ -276,6 +276,7 @@ class ImageCompare:
         blur: bool = False,
         block_based_ssim: bool = False,
         block_size: int = 32,
+        move_tolerance: int | None = None,
         **kwargs,
     ):
         """Compares the images ``reference_image`` and ``test_image``.
@@ -298,6 +299,7 @@ class ImageCompare:
         | ``blur`` | Smooth both images before the difference score is computed. Default ``False``. |
         | ``block_based_ssim`` | Also require every ``block_size`` block to be within ``threshold``. Default ``False``. |
         | ``block_size`` | Block size in pixels for ``block_based_ssim``. Default ``32``. |
+        | ``move_tolerance`` | Pass if every changed area only moved by at most this many pixels, see *Moved content*. Default: off. |
 
         Unknown arguments are ignored with a warning in the log.
 
@@ -344,6 +346,13 @@ class ImageCompare:
         Keep the strict default, mask dynamic areas, and render screenshots the same way (browser, fonts, device
         pixel ratio). Use budgets only where small text changes don't matter.
 
+        *Moved content.* With ``move_tolerance`` a failing comparison passes if every changed area is found in the
+        candidate, unchanged, at most ``move_tolerance`` pixels (straight-line distance) from where it was. Each area
+        is searched with template matching in a window around it; at the found position at most 1% of its pixels may
+        differ by more than 20 in a colour channel, and an area found exactly where it was counts as changed, not
+        moved. So a changed fill, border or colour is never accepted as movement (DocTest 0.36.0 accepts such changes
+        as "moved 0 px"). Rotation, scaling and feature matching (ORB/SIFT) are not supported.
+
         *Logging.* Every comparison logs one line with the outcome, the difference score, the threshold, the
         number of changed pixels and the elapsed time (or that the images are pixel-identical or differ in size).
         Screenshots are written to the ``screenshot_dir`` folder (default ``screenshots`` next to the log file), or
@@ -384,6 +393,8 @@ class ImageCompare:
         dpi = self.dpi if DPI is None else _dpi(DPI)
         budget = _budget(max_diff_pixels, max_diff_ratio, pixel_intensity_threshold, ignore_antialiasing)
         block_size = _whole_number("block_size", block_size, 1, None)
+        if move_tolerance is not None:
+            move_tolerance = _whole_number("move_tolerance", move_tolerance, 0, None)
         # Validate masks before anything is compared or saved as a new reference.
         mask_list = masks.load_masks(placeholder_file, mask)
 
@@ -428,6 +439,7 @@ class ImageCompare:
                 budget,
                 blur=blur,
                 block_size=block_size if block_based_ssim else None,
+                move_tolerance=move_tolerance or None,
             )
         except ComparisonFailed as error:
             logger.info(f"Compare Images failed: {error} ({time.perf_counter() - tic:0.3f} s)")
@@ -697,7 +709,15 @@ class ImageCompare:
         )
 
     def check_for_differences(
-        self, reference, candidate, threshold, check_color=True, budget=None, blur=False, block_size=None
+        self,
+        reference,
+        candidate,
+        threshold,
+        check_color=True,
+        budget=None,
+        blur=False,
+        block_size=None,
+        move_tolerance=None,
     ):
         """Compare two loaded images and log the screenshots.
 
@@ -756,6 +776,9 @@ class ImageCompare:
             if color_only / difference.size > threshold:
                 similar = False
                 notes.append(f"{color_only} pixels changed colour without changing brightness")
+        if not similar and move_tolerance:
+            similar, note = self._only_moved(reference, candidate, difference, move_tolerance)
+            notes.append(note)
         outcome = "passed" if similar else "failed"
         summary = f"{outcome}: difference score {score:.10f}, threshold {threshold}, {changed_pixels} changed pixels"
         summary += "".join(f"; {note}" for note in notes)
@@ -771,6 +794,30 @@ class ImageCompare:
             "changed_pixels": changed_pixels,
             "summary": summary,
         }
+
+    def _only_moved(self, reference, candidate, difference, move_tolerance):
+        """Return whether every changed area only moved by at most ``move_tolerance`` px, and a note."""
+        rects = diff.diff_rectangles(difference)
+        if not rects:
+            return False, "no changed areas to search for movement"
+        pad = move_tolerance + 2
+        height, width = reference.shape[:2]
+        distances = []
+        for rect in rects:
+            y0, x0 = max(0, rect["y"] - pad), max(0, rect["x"] - pad)
+            y1 = min(height, rect["y"] + rect["height"] + pad)
+            x1 = min(width, rect["x"] + rect["width"] + pad)
+            area = f"area at ({rect['x']}, {rect['y']}) {rect['width']}x{rect['height']}"
+            offset = diff.find_moved_offset(reference[y0:y1, x0:x1], candidate[y0:y1, x0:x1], move_tolerance)
+            if offset is None:
+                return False, f"{area} was not found unchanged within {move_tolerance} px"
+            if offset == (0, 0):
+                return False, f"{area} changed in place, it did not move"
+            distance = float(np.hypot(*offset))
+            if distance > move_tolerance:
+                return False, f"{area} moved {distance:.2f} px, more than {move_tolerance} px"
+            distances.append(f"{distance:.2f}")
+        return True, f"{len(rects)} changed areas only moved ({', '.join(distances)} px)"
 
     def _within_budget(self, reference, candidate, budget):
         """Return whether the differing pixels fit the budget, and a note for the summary."""

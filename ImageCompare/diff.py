@@ -15,6 +15,11 @@ COLOR_GRAY_TOLERANCE = 20.0
 COLOR_KERNEL = 7
 # A differing pixel counts as anti-aliasing when the 3x3 local brightness range exceeds this in both images.
 EDGE_RANGE = 60
+# Movement: a template match counts when its normalised squared difference is at most MOVE_MATCH_LIMIT, and at
+# the found offset at most MOVE_RESIDUAL_SHARE of the pixels may differ by more than MOVE_RESIDUAL_INTENSITY.
+MOVE_MATCH_LIMIT = 0.05
+MOVE_RESIDUAL_INTENSITY = 20
+MOVE_RESIDUAL_SHARE = 0.01
 
 
 def grab_contours(contours):
@@ -136,3 +141,36 @@ def worst_block_score(ssim_map, block_size):
         for x in range(0, width, block_size):
             worst = max(worst, 1.0 - float(ssim_map[y : y + block_size, x : x + block_size].mean()))
     return worst
+
+
+def find_moved_offset(reference_area, candidate_area, max_shift):
+    """Return the ``(dx, dy)`` by which the content of ``reference_area`` moved inside ``candidate_area``, or None.
+
+    The template is ``reference_area`` without ``max_shift`` pixels on each side, so every offset is limited to
+    ``max_shift`` per axis. Flat or tiny templates, poor matches, and matches whose content differs at the found
+    offset (more than MOVE_RESIDUAL_SHARE of the pixels by more than MOVE_RESIDUAL_INTENSITY in a colour channel)
+    give None: changed content is never reported as moved.
+    """
+    m = max_shift
+    template = reference_area[m : reference_area.shape[0] - m, m : reference_area.shape[1] - m]
+    if template.shape[0] < 3 or template.shape[1] < 3:
+        return None
+    gray_template = cv2.cvtColor(template, cv2.COLOR_BGR2GRAY)
+    if np.ptp(gray_template) == 0:
+        return None
+    gray_candidate = cv2.cvtColor(candidate_area, cv2.COLOR_BGR2GRAY)
+    result = cv2.matchTemplate(gray_candidate, gray_template, cv2.TM_SQDIFF_NORMED)
+    min_val, _, (x, y), _ = cv2.minMaxLoc(result)
+    if min_val > MOVE_MATCH_LIMIT:
+        return None
+    patch = candidate_area[y : y + template.shape[0], x : x + template.shape[1]]
+    residual = np.count_nonzero(color_difference(template, patch) > MOVE_RESIDUAL_INTENSITY)
+    if residual > MOVE_RESIDUAL_SHARE * template.shape[0] * template.shape[1]:
+        return None
+    return x - m, y - m
+
+
+def find_moved_distance(reference_area, candidate_area, max_shift):
+    """Return the Euclidean distance of :func:`find_moved_offset`, or None."""
+    offset = find_moved_offset(reference_area, candidate_area, max_shift)
+    return None if offset is None else float(np.hypot(*offset))

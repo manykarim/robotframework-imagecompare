@@ -91,6 +91,12 @@
       "type": "int"
     },
     {
+      "default": "None",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "move_tolerance",
+      "type": "Union[int, None]"
+    },
+    {
       "default": null,
       "kind": "VAR_NAMED",
       "name": "kwargs",

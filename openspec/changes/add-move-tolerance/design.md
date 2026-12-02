@@ -47,6 +47,12 @@ Distance = Euclidean norm of the offset from the template's original position. A
 
 `move_tolerance` must be an integer ≥ 0; `None` or `0` disables it. Negative values raise `ValueError` naming the argument.
 
+### Implementation notes
+
+- `diff.find_moved_offset` returns the offset `(dx, dy)`, so the comparison can reject an area found at (0, 0); `find_moved_distance` wraps it for the distance.
+- Movement is the last route in the comparison (after SSIM, block check, budgets and colour check), and it can relax any of their failures, because its own residual check is colour-aware.
+- `move_tolerance` is validated with the other arguments, before any file is read.
+
 ## Risks / Trade-offs
 
 - [A large shift splits one element into many regions, which makes the search slower] → Each search is local and small. Measured cost is negligible next to SSIM on the E3 page.
