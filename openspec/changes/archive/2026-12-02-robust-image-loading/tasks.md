@@ -3,9 +3,9 @@
 ## 1. Loader
 
 - [x] 1.1 Add `ImageCompare/io.py` with `load_image(path, role)` implementing the decode rule from design.md (bytes via `np.fromfile`; JPEG/BMP → `IMREAD_COLOR`; PNG IHDR colour type + `tRNS` scan; other formats `IMREAD_UNCHANGED` with `IMREAD_COLOR` fallback; alpha path with depth conversion and white compositing; empty/`None` → "No image could be read from <path>…"); verify `pytest utest/test_io.py -k load` passes
-- [ ] 1.2 Add parity tests with generated fixtures (8-bit RGB, gray, 16-bit RGB and gray PNGs, fully opaque RGBA PNG, JPEG with EXIF orientation 6 via an inserted APP1 segment, palette PNG with `tRNS`) asserting `load_image` equals `cv2.imread(path)` for every opaque case; verify they pass on OpenCV 4.x and 5.x in CI
+- [x] 1.2 Add parity tests with generated fixtures (8-bit RGB, gray, 16-bit RGB and gray PNGs, fully opaque RGBA PNG, JPEG with EXIF orientation 6 via an inserted APP1 segment, palette PNG with `tRNS`) asserting `load_image` equals `cv2.imread(path)` for every opaque case; verify they pass on OpenCV 4.x and 5.x in CI (PR #10: `utest/test_io.py` 25 passed on OpenCV 4.14.0 and 5.1.0)
 - [x] 1.3 Add alpha tests (different colours under α = 0 compare equal; 50% black → 127/128; opaque 16-bit RGBA equals `cv2.imread(path)` exactly, which requires `>> 8` rather than `convertTo(1/256)` (measured: 3,572 of 4,096 pixels differ with `convertTo`); a gray PNG with `tRNS` decodes via the `IMREAD_COLOR` fallback) and error tests (missing, 0-byte, text file named `.jpg`, directory path); verify `pytest utest/test_io.py` passes
-- [ ] 1.4 Add a unicode-path test that reads and compares images stored under `tmp_path / "Bestätigung ✓"`; verify it passes on the Windows CI leg and fails there when `load_image` is swapped for `cv2.imread` (check once locally or in a throwaway CI run)
+- [x] 1.4 Add a unicode-path test that reads and compares images stored under `tmp_path / "Bestätigung ✓"`; verify it passes on the Windows CI leg and fails there when `load_image` is swapped for `cv2.imread` (check once locally or in a throwaway CI run) (passed on the PR #10 Windows leg; locally the test fails with `cv2.imread` swapped in)
 
 ## 2. Use the loader in the library
 
