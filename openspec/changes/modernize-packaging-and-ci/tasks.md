@@ -29,7 +29,7 @@
 
 ## 5. Integration check
 
-- [ ] 5.1 In fresh `uv venv --python 3.11` and `--python 3.15` environments run `uv pip install --only-binary :all: --no-binary imutils dist/*.whl` then `python -m robot atest` with that venv's Python; verify 4/4 acceptance tests pass on the installed package (not the source tree) on both versions
+- [x] 5.1 In fresh `uv venv --python 3.11` and `--python 3.15` environments run `uv pip install --only-binary :all: --no-binary imutils dist/*.whl` then `python -m robot atest` with that venv's Python; verify 4/4 acceptance tests pass on the installed package (not the source tree) on both versions
 
 ## Workflow follow-up
 
