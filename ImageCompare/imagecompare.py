@@ -35,6 +35,18 @@ Compare two Images and highlight differences
     Compare Images    Reference.jpg    Candidate.jpg
 ```
 
+### Find a template (logo, button, icon) in a larger image
+
+```RobotFramework
+*** Test Cases ***
+Logo is shown
+    ${match}=    Image Should Contain Template    Screenshot.png    Logo.png
+    Should Be Equal As Numbers    ${match}[pt1][0]    200
+```
+
+`Image Should Contain Template` returns `pt1` (top-left corner), `pt2` (bottom-right corner) and `confidence`.
+It uses grayscale template matching at the original scale; `threshold=0.0` (default) means an exact match.
+
 ### Use masks/placeholders to exclude parts from visual comparison
 
 ```RobotFramework
@@ -162,6 +174,7 @@ from robot.utils import is_truthy
 
 from . import diff, masks, ssim
 from .CompareImage import CompareImage
+from .io import load_image
 from .version import __version__
 
 
@@ -171,6 +184,8 @@ class ImageCompare:
     DEFAULT_DPI = 72
     MASK_MARGIN = 5
     MASK_COLOR = (255, 0, 0)
+    # Exact template matches score up to ~1.84e-7 instead of 0.0 on OpenCV 5.
+    TEMPLATE_EPSILON = 1e-6
     FONT = cv2.FONT_HERSHEY_SIMPLEX
     BOTTOM_LEFT_CORNER_OF_TEXT = (20, 60)
     FONT_SCALE = 0.7
@@ -350,6 +365,81 @@ class ImageCompare:
         | Set Reference Run | True |
         """
         self.reference_run = reference_run
+
+    @keyword
+    def image_should_contain_template(
+        self,
+        image: str,
+        template: str,
+        threshold: float = 0.0,
+        take_screenshots: bool = False,
+        tpl_crop_x1: int | None = None,
+        tpl_crop_y1: int | None = None,
+        tpl_crop_x2: int | None = None,
+        tpl_crop_y2: int | None = None,
+    ):
+        """Verifies that ``image`` contains ``template`` and returns where it was found.
+
+        The template is searched at its original scale with normalised squared-difference template matching on
+        grayscale images; the best match is used. ``threshold`` is the largest difference that still counts as
+        found: ``0.0`` (default) means an exact match, up to ``1.0``. Exact matches pass on OpenCV 4 and 5.
+
+        | = Argument = | = Description = |
+        | ``image`` | Path of the image to search in. |
+        | ``template`` | Path of the image to search for. It must not be larger than ``image``. |
+        | ``threshold`` | Largest normalised squared difference that counts as found, between ``0.0`` and ``1.0``. |
+        | ``take_screenshots`` | Log the image with the match outlined in green also when the template is found. |
+        | ``tpl_crop_x1`` ... ``tpl_crop_y2`` | Search only this rectangle of the template, in template pixels: from (x1, y1) to (x2, y2), end exclusive. Give all four or none. |
+
+        Returns a dictionary with ``pt1`` (top-left corner as x, y), ``pt2`` (``pt1`` plus the width and height
+        of the searched template) and ``confidence`` (1 minus the difference), in image pixels.
+
+        If the template is not found, the keyword fails with ``The Template was not found in the Image.`` and the
+        best confidence, and logs the image with the best candidate outlined in red.
+
+        Colours are not compared (grayscale), only the single best match is returned, and scaled templates are not
+        found. For feature-based detection (SIFT/ORB) use DocTest's keyword of the same name.
+
+        Examples:
+        | ${match}= | Image Should Contain Template | screenshot.png | logo.png |
+        | Should Be Equal As Numbers | ${match}[pt1][0] | 200 |
+        | Image Should Contain Template | screenshot.png | logo.png | threshold=0.01 | take_screenshots=True |
+        """
+        threshold = _threshold(threshold)
+        searched = load_image(image, "image")
+        needle = load_image(template, "template")
+        crop = (tpl_crop_x1, tpl_crop_y1, tpl_crop_x2, tpl_crop_y2)
+        if any(value is not None for value in crop):
+            needle = _crop_template(needle, crop)
+        height, width = needle.shape[:2]
+        if height > searched.shape[0] or width > searched.shape[1]:
+            raise ValueError(
+                f"The template ({width}x{height}) is larger than the image ({searched.shape[1]}x{searched.shape[0]})."
+            )
+        gray_image = cv2.cvtColor(searched, cv2.COLOR_BGR2GRAY)
+        gray_template = cv2.cvtColor(needle, cv2.COLOR_BGR2GRAY)
+        result = cv2.matchTemplate(gray_image, gray_template, cv2.TM_SQDIFF_NORMED)
+        if not gray_template.any():
+            # An all-black template has no norm: OpenCV reports 1 (no match) even over a black area.
+            # The plain squared difference is 0 exactly where the area is black too.
+            exact = cv2.matchTemplate(gray_image, gray_template, cv2.TM_SQDIFF) == 0
+            result = np.where(exact, 0.0, result).astype(np.float32)
+        min_val, _, min_loc, _ = cv2.minMaxLoc(result)
+        found = min_val <= threshold + self.TEMPLATE_EPSILON
+        pt1 = (int(min_loc[0]), int(min_loc[1]))
+        pt2 = (pt1[0] + width, pt1[1] + height)
+        confidence = float(1.0 - min_val)
+        logger.info(
+            f"Template {'found' if found else 'not found'}: best match at {pt1}-{pt2}, "
+            f"confidence {confidence:.6f}, threshold {threshold}"
+        )
+        if not found or take_screenshots:
+            outlined = searched.copy()
+            cv2.rectangle(outlined, pt1, pt2, (0, 255, 0) if found else (0, 0, 255), 2)
+            self._log_image(outlined, "_template_match" if found else "_template_not_found")
+        if not found:
+            raise AssertionError(f"The Template was not found in the Image. Best match confidence: {confidence:.6f}")
+        return {"pt1": pt1, "pt2": pt2, "confidence": confidence}
 
     @keyword
     def set_threshold(self, threshold: float):
@@ -584,6 +674,21 @@ class ComparisonFailed(AssertionError):
 
     # Robot Framework would otherwise prefix the message with "ComparisonFailed: ".
     ROBOT_SUPPRESS_NAME = True
+
+
+def _crop_template(template, crop):
+    """Return ``template[y1:y2, x1:x2]`` or raise ``ValueError`` naming the crop arguments."""
+    names = "tpl_crop_x1, tpl_crop_y1, tpl_crop_x2 and tpl_crop_y2"
+    if any(value is None for value in crop):
+        raise ValueError(f"Give all of {names} or none of them, got {crop}.")
+    x1, y1, x2, y2 = (int(value) for value in crop)
+    height, width = template.shape[:2]
+    if not (0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height):
+        raise ValueError(
+            f"{names} must describe a rectangle inside the {width}x{height} template "
+            f"with x1 < x2 and y1 < y2, got ({x1}, {y1}) to ({x2}, {y2})."
+        )
+    return template[y1:y2, x1:x2]
 
 
 def _format(value):

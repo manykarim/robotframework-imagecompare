@@ -35,6 +35,18 @@ Compare two Images and highlight differences
     Compare Images    Reference.jpg    Candidate.jpg
 ```
 
+### Find a template (logo, button, icon) in a larger image
+
+```RobotFramework
+*** Test Cases ***
+Logo is shown
+    ${match}=    Image Should Contain Template    Screenshot.png    Logo.png
+    Should Be Equal As Numbers    ${match}[pt1][0]    200
+```
+
+`Image Should Contain Template` returns `pt1` (top-left corner), `pt2` (bottom-right corner) and `confidence`.
+It uses grayscale template matching at the original scale; `threshold=0.0` (default) means an exact match.
+
 ### Use masks/placeholders to exclude parts from visual comparison
 
 ```RobotFramework

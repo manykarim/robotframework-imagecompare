@@ -43,7 +43,7 @@ Experiment E6 (solution proposal §6.6) measured an exact-crop minimum of `0.0` 
 
 - [A template that appears several times matches only the best occurrence, or ties by scan order] → Documented. Users can crop the search region beforehand. A find-all keyword is a possible follow-up.
 - [Scaled screenshots (different DPR) are never found at the original scale] → Documented. The failure message includes the best confidence and the screenshot to make the cause visible. Multi-scale search is a non-goal.
-- [An all-black template over a black region divides 0 by 0 in `TM_SQDIFF_NORMED` and gives `NaN`, which `minMaxLoc` may skip or report] → Replace `NaN` with 0 (identical) before `minMaxLoc`, since both patches are zero. A unit test covers this.
+- [An all-black template over a black region divides 0 by 0 in `TM_SQDIFF_NORMED`] → *Corrected during implementation:* OpenCV does not return `NaN` there but 1 (no match), measured on OpenCV 4.14 and 5.1. For an all-black template the keyword also computes plain `TM_SQDIFF` and sets the normalised result to 0 where that is exactly 0. Other templates are unaffected. A unit test covers this.
 - [Large images make `matchTemplate` slow (A4 @ 200 dpi with a 300 px template takes several hundred ms)] → Acceptable for a test keyword. No downscaling, because that would change the result.
 
 ## Migration Plan
