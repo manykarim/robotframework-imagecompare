@@ -98,4 +98,21 @@ An unknown `type`, `location` or `unit`, a `percent` outside 0–100, missing co
 a missing or invalid placeholder file, or a mask string that is neither JSON nor shorthand fail the keyword
 with an error naming the mask, before anything is compared.
 
+## Reference runs
+
+A reference run creates and updates reference images instead of failing:
+
+```
+robot --variable REFERENCE_RUN:True tests/
+```
+
+* A missing reference is created from the candidate, including missing directories, and the keyword passes.
+* An existing reference is compared first. It is replaced by the candidate only if the comparison would fail;
+  identical references are not rewritten.
+* Each created or replaced reference is logged as a warning.
+
+`REFERENCE_RUN:False` (or `no`, `off`, `0`) means a normal run. The `reference_run` import argument and the
+`Set Reference Run` keyword override the variable; `Set Reference Run` lasts until the end of the current test
+(the library has test scope). Without a reference run, a missing reference fails the keyword.
+
 ## More info will be added soon

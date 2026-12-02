@@ -98,6 +98,23 @@ An unknown `type`, `location` or `unit`, a `percent` outside 0–100, missing co
 a missing or invalid placeholder file, or a mask string that is neither JSON nor shorthand fail the keyword
 with an error naming the mask, before anything is compared.
 
+## Reference runs
+
+A reference run creates and updates reference images instead of failing:
+
+```
+robot --variable REFERENCE_RUN:True tests/
+```
+
+* A missing reference is created from the candidate, including missing directories, and the keyword passes.
+* An existing reference is compared first. It is replaced by the candidate only if the comparison would fail;
+  identical references are not rewritten.
+* Each created or replaced reference is logged as a warning.
+
+`REFERENCE_RUN:False` (or `no`, `off`, `0`) means a normal run. The `reference_run` import argument and the
+`Set Reference Run` keyword override the variable; `Set Reference Run` lasts until the end of the current test
+(the library has test scope). Without a reference run, a missing reference fails the keyword.
+
 ## More info will be added soon
 """
 
@@ -112,6 +129,7 @@ import numpy as np
 from robot.api import logger
 from robot.api.deco import keyword, library
 from robot.libraries.BuiltIn import BuiltIn, RobotNotRunningError
+from robot.utils import is_truthy
 
 from . import masks, ssim
 from .CompareImage import CompareImage
@@ -139,6 +157,7 @@ class ImageCompare:
         show_diff: bool = False,
         screenshot_format: str = "jpg",
         DPI: int | None = None,
+        reference_run: bool | None = None,
         **kwargs,
     ):
         """Library settings, used by every `Compare Images` call unless the call overrides them.
@@ -149,6 +168,7 @@ class ImageCompare:
         | ``show_diff`` | Also log the difference map of failing comparisons. Default ``False``. |
         | ``screenshot_format`` | ``jpg`` (default) or ``png``. |
         | ``DPI`` | Resolution used to convert mask units such as ``mm`` and ``cm`` to pixels. Default ``72``. |
+        | ``reference_run`` | ``True`` or ``False`` switches reference runs on or off regardless of ``${REFERENCE_RUN}``. Default ``None`` (also given as ``none``): the variable decides. See `Compare Images`. |
 
         Boolean arguments follow Robot Framework's rules: ``False``, ``no``, ``off``, ``0`` and ``none`` are false.
         Unknown arguments are ignored with a warning in the log.
@@ -163,6 +183,7 @@ class ImageCompare:
         self.take_screenshots = take_screenshots
         self.show_diff = show_diff
         self.screenshot_format = screenshot_format
+        self.reference_run = reference_run
         if not (self.screenshot_format == "jpg" or self.screenshot_format == "png"):
             self.screenshot_format == "jpg"
 
@@ -197,11 +218,24 @@ class ImageCompare:
         - Grayscale and 16-bit images are converted to 8-bit colour, and the EXIF orientation of photos is applied.
         - Only the first page or frame of multi-page files (e.g. TIFF) is compared.
 
+        *Reference runs* create and update reference images. A reference run is on when
+        ``${REFERENCE_RUN}`` is true (e.g. ``--variable REFERENCE_RUN:True``); ``False``, ``no``, ``off``,
+        ``0`` and ``none`` mean off. The ``reference_run`` import argument and `Set Reference Run` override the variable.
+        In a reference run:
+        - A missing reference is created from the candidate (with missing directories) and the keyword passes.
+        - An existing reference is compared first, with masks and threshold. It is replaced by the candidate only if
+          the comparison would fail; otherwise the file is not touched.
+        - Every created or replaced reference is reported as a warning.
+
+        Outside a reference run a missing reference fails the keyword. A missing candidate or an invalid mask fails
+        in both modes, and no reference is written.
+
 
         Examples:
         | = Keyword =    |  = reference_image =  | = test_image =       |  = **kwargs = | = comment = |
         | Compare Images | reference.png | candidate.png |                              | #Performs a pixel comparison of both files |
-        | Compare Images | reference.png (not existing)  | candidate.png |              | #Will always return passed and save the candidate.png as reference.png |
+        | Compare Images | reference.png (not existing)  | candidate.png |              | #Fails, unless in a reference run: then saves candidate.png as reference.png and passes |
+        | Compare Images | reference.png (different)     | candidate.png |              | #Fails, unless in a reference run: then replaces reference.png with candidate.png and passes |
         | Compare Images | reference.png | candidate.png | placeholder_file=mask.json   | #Performs a pixel comparison of both files and excludes some areas defined in mask.json |
         | Compare Images | reference.png | candidate.png | threshold=0.05               | #Passes if the difference score is at most 0.05 |
 
@@ -211,18 +245,20 @@ class ImageCompare:
         dpi = self.dpi if DPI is None else _dpi(DPI)
         # Validate masks before anything is compared or saved as a new reference.
         mask_list = masks.load_masks(placeholder_file, mask)
-        reference_run = BuiltIn().get_variable_value("${REFERENCE_RUN}", False)
 
-        if reference_run and (os.path.isfile(test_image) == True):
-            shutil.copyfile(test_image, reference_image)
-            logger.info(f"A new reference file was saved: {reference_image}")
-            return
-
-        if os.path.isfile(reference_image) is False:
-            raise AssertionError(f"The reference file does not exist: {reference_image}")
-
-        if os.path.isfile(test_image) is False:
+        if not os.path.isfile(test_image):
             raise AssertionError(f"The candidate file does not exist: {test_image}")
+
+        if not os.path.isfile(reference_image):
+            if self._is_reference_run():
+                # Only a readable image may become a reference.
+                CompareImage(test_image, role="candidate")
+                self._promote(test_image, reference_image, "did not exist")
+                return
+            raise AssertionError(
+                f"The reference file does not exist: {reference_image}. "
+                "Run with --variable REFERENCE_RUN:True to create it from the candidate."
+            )
 
         reference = CompareImage(reference_image, role="reference").opencv_images[0]
         candidate = CompareImage(test_image, role="candidate").opencv_images[0]
@@ -236,8 +272,18 @@ class ImageCompare:
             reference = self._apply_masks(reference, rects)
             candidate = self._apply_masks(candidate, rects)
 
-        score = self.check_for_differences(reference, candidate, threshold)
+        try:
+            score = self.check_for_differences(reference, candidate, threshold)
+        except ComparisonFailed:
+            # Different dimensions or too small to analyse: in a reference run the candidate is the new baseline.
+            if self._is_reference_run():
+                self._promote(test_image, reference_image, "differed")
+                return
+            raise
         if score > threshold:
+            if self._is_reference_run():
+                self._promote(test_image, reference_image, "differed")
+                return
             logger.info("The compared images are different")
             raise AssertionError("The compared images are different.")
 
@@ -245,6 +291,34 @@ class ImageCompare:
 
         toc = time.perf_counter()
         logger.info(f"Visual Image comparison performed in {toc - tic:0.4f} seconds")
+
+    @keyword
+    def set_reference_run(self, reference_run: bool):
+        """Switches reference runs on or off for the following comparisons, regardless of ``${REFERENCE_RUN}``.
+
+        The setting lasts until the end of the current test (the library has test scope).
+        Use ``--variable REFERENCE_RUN:True`` or the ``reference_run`` import argument for a whole run.
+        See `Compare Images` for what a reference run does.
+
+        Example:
+        | Set Reference Run | True |
+        """
+        self.reference_run = reference_run
+
+    def _is_reference_run(self):
+        if self.reference_run is not None:
+            return is_truthy(self.reference_run)
+        try:
+            return is_truthy(BuiltIn().get_variable_value("${REFERENCE_RUN}", False))
+        except RobotNotRunningError:
+            return False
+
+    def _promote(self, candidate, reference, why):
+        """Copy ``candidate`` to ``reference`` (creating directories) and log a warning saying ``why``."""
+        os.makedirs(os.path.dirname(os.path.abspath(reference)), exist_ok=True)
+        if not (os.path.exists(reference) and os.path.samefile(candidate, reference)):
+            shutil.copyfile(candidate, reference)
+        logger.warn(f"Reference run: reference '{reference}' {why} and was replaced by the candidate.")
 
     def _apply_masks(self, image, rects):
         """Return a copy of ``image`` with each rectangle filled, extended by ``MASK_MARGIN`` on every side."""
@@ -326,7 +400,7 @@ class ImageCompare:
         if reference.shape[0] != candidate.shape[0] or reference.shape[1] != candidate.shape[1]:
             self.add_screenshot_to_log(reference, "_reference_page_1")
             self.add_screenshot_to_log(candidate, "_candidate_page_1")
-            raise AssertionError(
+            raise ComparisonFailed(
                 f"The compared images have different dimensions:\nreference:{reference.shape}\ncandidate:{candidate.shape}"
             )
 
@@ -339,7 +413,7 @@ class ImageCompare:
             return 0.0
 
         if min(reference.shape[:2]) < ssim.WIN_SIZE:
-            raise AssertionError(
+            raise ComparisonFailed(
                 f"Images must be at least {ssim.WIN_SIZE}x{ssim.WIN_SIZE} pixels for the similarity analysis, "
                 f"got {reference.shape[1]}x{reference.shape[0]}."
             )
@@ -389,6 +463,13 @@ class ImageCompare:
                 self.add_screenshot_to_log(np.concatenate((diff, thresh), axis=1), "_page_1_diff")
 
         return score
+
+
+class ComparisonFailed(AssertionError):
+    """The images can't be compared as equal for a reason other than the score: different sizes, or too small."""
+
+    # Robot Framework would otherwise prefix the message with "ComparisonFailed: ".
+    ROBOT_SUPPRESS_NAME = True
 
 
 def _threshold(value):

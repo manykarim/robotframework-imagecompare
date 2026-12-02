@@ -43,6 +43,14 @@
       "type": null
     }
   ],
+  "Set Reference Run": [
+    {
+      "default": null,
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "reference_run",
+      "type": "bool"
+    }
+  ],
   "__init__": [
     {
       "default": "0.0",
@@ -73,6 +81,12 @@
       "kind": "POSITIONAL_OR_NAMED",
       "name": "DPI",
       "type": "Union[int, None]"
+    },
+    {
+      "default": "None",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "reference_run",
+      "type": "Union[bool, None]"
     },
     {
       "default": null,

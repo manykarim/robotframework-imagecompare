@@ -19,8 +19,16 @@
 - Placeholder files are read as UTF-8 (0.2.0 used the system encoding).
 - Only `"type": "coordinates"` and `"type": "area"` are accepted.
 
+- `${REFERENCE_RUN}` follows Robot Framework's truth rules: `--variable REFERENCE_RUN:False` (or `no`, `off`, `0`) no longer overwrites references and passes; differences now fail as in a normal run.
+- In a reference run an existing reference is compared first and replaced only when the comparison would fail. Identical references are no longer rewritten.
+- Without a reference run, a missing reference fails with a message that explains how to create it. The documentation claimed it would pass; it never did.
+
 ### Changes
 
+- New `reference_run` import argument and `Set Reference Run` keyword to switch reference runs on or off regardless of `${REFERENCE_RUN}`.
+- A reference run creates missing parent directories of new references, and reports every created or replaced reference as a warning.
+- A missing, empty or unreadable candidate, or an invalid mask, fails a reference run instead of being saved as the new reference.
+- When both files are missing, the error names the candidate (checked first).
 - `mask` accepts a JSON string, a dictionary, a list of dictionaries, or the shorthand `top:10;bottom:10`; `placeholder_file` also accepts mask data. 0.2.0 crashed on anything but a JSON string.
 - A mask `page` may be a number, a numeric string (as in the README example, which crashed in 0.2.0) or `all`; masks for other pages than 1 are skipped.
 - Masks are drawn on copies of the loaded images, and the masked areas are logged in pixels.
