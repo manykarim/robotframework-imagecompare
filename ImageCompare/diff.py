@@ -123,3 +123,16 @@ def count_difference_pixels(reference, candidate, intensity_threshold, ignore_an
     antialiased = int(np.count_nonzero(differing & on_edge))
     total = int(np.count_nonzero(differing))
     return total, antialiased, total - antialiased
+
+
+def worst_block_score(ssim_map, block_size):
+    """Return the largest ``1 - mean`` over ``block_size`` blocks of an SSIM map (edge blocks may be smaller).
+
+    The sign is kept: a block with inverted structure has a negative mean and scores above 1.
+    """
+    height, width = ssim_map.shape[:2]
+    worst = 0.0
+    for y in range(0, height, block_size):
+        for x in range(0, width, block_size):
+            worst = max(worst, 1.0 - float(ssim_map[y : y + block_size, x : x + block_size].mean()))
+    return worst
