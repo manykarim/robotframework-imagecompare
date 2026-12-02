@@ -71,7 +71,8 @@ Remove the `.pdf` and `contains_barcodes` rows from the `Compare Images` docstri
 This change was merged (PRs #6 and #8) before the agy review; the review ran afterwards on both diffs and the current repository. All packaging scenarios are met. Fixed in a follow-up PR:
 - `python-publish.yml` is split into a `build` job (lock check, tag check, tests, build; no OIDC permission) and a `publish` job (environment `pypi`, `id-token: write`) that only uploads the built artifact. The file name and the environment stay as registered with PyPI.
 - A manual run is a dry run by default; a manual upload first checks that the version is not on PyPI yet.
-- `docs.yml` also runs after a successful tag release of the upload workflow (`workflow_run`, which runs on the default branch that the `github-pages` environment allows), so tag-only releases update the docs.
+- `docs.yml` runs after a successful tag release of the upload workflow (`workflow_run`, which runs in the default-branch context that the `github-pages` environment allows) and builds the docs from the released commit (`head_sha`). The `release` trigger is removed: it runs on the tag ref, which that environment rejects (found in the review of the follow-up).
+- The publish job still runs for dry runs, on purpose: a dry run exchanges the OIDC token with PyPI and so checks the trusted-publisher setup.
 - `invoke tests` reports failing suites before a coverage error can hide them.
 - `invoke libdoc` lets libdoc read `ROBOT_LIBRARY_VERSION` (a test asserts it); the fixture test decodes the images; the CI `opencv` job asserts the OpenCV major version it installed.
 Not changed: pinning the `uv` binary version in `setup-uv`. Dependency versions are pinned by `uv.lock` and checked with `--locked`; pinning uv itself would need manual updates that Dependabot doesn't make.

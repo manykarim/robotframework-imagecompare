@@ -61,6 +61,7 @@ jobs:
           path: dist/
 
   publish:
+    # Also runs for dry runs: they exchange the OIDC token with PyPI, which checks the trusted-publisher setup.
     needs: build
     runs-on: ubuntu-latest
     environment: pypi
