@@ -57,7 +57,8 @@ jobs:
 
   opencv:
     # Template matching differs between OpenCV 4 and 5 (exact-match minimum 0.0 vs ~1e-7),
-    # so both majors are tested explicitly.
+    # so both majors are tested explicitly. scikit-image is added here only, so the SSIM
+    # equivalence tests in utest/test_ssim.py compare against it on both majors.
     name: opencv (${{ matrix.opencv }})
     runs-on: ubuntu-latest
     strategy:
@@ -73,7 +74,7 @@ jobs:
       - name: Show OpenCV version
         run: uv run --locked --with "opencv-python-headless${{ matrix.opencv }}" python -c "import cv2; print(cv2.__version__)"
       - name: Unit tests
-        run: uv run --locked --with "opencv-python-headless${{ matrix.opencv }}" pytest utest
+        run: uv run --locked --with "opencv-python-headless${{ matrix.opencv }}" --with scikit-image pytest utest
       - name: Acceptance tests
         run: uv run --locked --with "opencv-python-headless${{ matrix.opencv }}" robot --outputdir results atest
 
@@ -98,13 +99,11 @@ jobs:
       - name: Build
         run: uv build
       - name: Install the wheel from binary wheels only
-        # TEMPORARY: imutils only ships an sdist. Remove "--no-binary imutils" when the
-        # OpenSpec change replace-scikit-image-with-opencv-ssim drops imutils.
         run: |
           uv venv --python ${{ matrix.python-version }} wheels-venv
           if [ -f wheels-venv/bin/python ]; then PY=wheels-venv/bin/python; else PY=wheels-venv/Scripts/python.exe; fi
           echo "PY=$PY" >> "$GITHUB_ENV"
-          uv pip install --python "$PY" --only-binary :all: --no-binary imutils dist/*.whl
+          uv pip install --python "$PY" --only-binary :all: dist/*.whl
       - name: Acceptance tests against the installed package
         # Run from atest/ so the source tree is not on sys.path.
         working-directory: atest

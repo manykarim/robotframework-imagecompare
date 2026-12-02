@@ -53,3 +53,14 @@ The keyword documentation and the README SHALL NOT describe inputs or options th
 #### Scenario: README matches the library docstring
 - **WHEN** the README is regenerated from the library's module documentation
 - **THEN** the committed `docs/README.md` is unchanged
+
+### Requirement: Minimal runtime dependencies
+The package SHALL require only `opencv-python-headless`, `numpy` and `robotframework` at runtime, and SHALL NOT require scikit-image, scipy or imutils.
+
+#### Scenario: Fresh installation
+- **WHEN** the package is installed into an empty virtual environment
+- **THEN** the only installed distributions besides the installer tools are `robotframework-imagecompare`, `opencv-python-headless`, `numpy` and `robotframework`
+
+#### Scenario: Library works without scikit-image
+- **WHEN** `Compare Images` runs in an environment where scikit-image and imutils are not installed
+- **THEN** the keyword works and returns the same results as with them installed

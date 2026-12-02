@@ -36,18 +36,22 @@ Mean SSIM is at most 1, so `abs(1 − s)` and `1 − s` are equal for every inpu
 SSIM needs at least an 11×11 window. scikit-image raised a `ValueError` here. The new code raises `AssertionError("Images must be at least 11x11 pixels for the similarity analysis …")` after the fast path, so identical tiny images still pass.
 
 ### Remove thread pools and dead code
-With one image pair, the pools only add overhead and hide exceptions behind `future.exception()`. Load, mask and compare sequentially. The page-count branch is removed because an image always has one page. `CompareImage` keeps its loading/mask role (other changes rework it) but loses the temporary directory, the unused imports and `EAST_CONFIDENCE`.
+With one image pair, the pools only add overhead and hide exceptions behind `future.exception()`. Load, mask and compare sequentially. `check_for_differences(reference, candidate)` returns the score and `compare_images` makes the threshold decision; the page index and the shared result list are gone. The page-count branch is removed because an image always has one page. `CompareImage` keeps its loading/mask role (other changes rework it) but loses the temporary directory, the unused imports and `EAST_CONFIDENCE`.
 
 ### `grab_contours` inlined
 Six lines handle the 2-tuple (OpenCV 4/5) and 3-tuple (OpenCV 3) return shapes of `cv2.findContours`; they live next to the highlight code.
 
 ### Logging via `robot.api.logger`
 Replace each `print()` with `logger.info` (results, timing) or `logger.debug` (object creation time), and the `*HTML*` print with `logger.info(..., html=True)`. Message texts stay the same; `fix-screenshot-logging` later adds the score and threshold.
+The error prints in `CompareImage` (unreadable mask file or JSON, mask on a missing page) become `logger.warn`, so they show up in the log's warning list.
 
 ### Tests
 - `utest/test_ssim.py`: golden scores for the three `atest/testdata` pairs (spec values, ±1e-9) and generated pairs (noise, shifted text). An equivalence test against scikit-image on random images runs only when scikit-image is installed (`pytest.importorskip`); the CI `opencv` job installs scikit-image for that step only.
 - `utest/test_compare.py`: threshold decision, fast path (score 0, no highlight images logged; monkeypatched `BuiltIn.get_variable_value` so tests run outside Robot), dimension message, tiny images.
 - `atest/Compare.robot` passes unchanged.
+
+### Lock constraint for scipy removed
+The `[tool.uv] constraint-dependencies` scipy floor from `modernize-packaging-and-ci` existed only because scikit-image pulled in scipy; it goes with scikit-image. The NumPy floor for Python 3.15 stays: NumPy itself still needs it.
 
 ## Risks / Trade-offs
 
