@@ -8,6 +8,11 @@ MIN_REGION_AREA = 100
 # Dilate/erode iterations that merge nearby fragments (e.g. glyphs of one word) into one region.
 MERGE_ITERATIONS = 5
 PAD_COLOR = (240, 240, 240)
+# Colour-only change detection: chroma difference above COLOR_DELTA_C while the brightness difference stays at
+# or below COLOR_GRAY_TOLERANCE, both averaged over COLOR_KERNEL x COLOR_KERNEL pixels.
+COLOR_DELTA_C = 20.0
+COLOR_GRAY_TOLERANCE = 20.0
+COLOR_KERNEL = 7
 
 
 def grab_contours(contours):
@@ -75,3 +80,20 @@ def _pad(image, height, fill):
         return image
     filler = np.full((height - image.shape[0], image.shape[1], 3), fill, dtype=image.dtype)
     return np.vstack([image, filler])
+
+
+def color_only_pixels(
+    reference, candidate, delta_c=COLOR_DELTA_C, gray_tolerance=COLOR_GRAY_TOLERANCE, kernel=COLOR_KERNEL
+):
+    """Return the number of pixels whose colour changed while their brightness did not.
+
+    The signed Lab a*/b* difference is box-blurred before its norm is taken, so the alternating chroma errors of
+    JPEG chroma subsampling and anti-aliasing fringes cancel out while a solid colour change stays.
+    """
+    lab_reference = cv2.cvtColor(reference, cv2.COLOR_BGR2LAB).astype(np.float32)
+    lab_candidate = cv2.cvtColor(candidate, cv2.COLOR_BGR2LAB).astype(np.float32)
+    chroma = cv2.blur(lab_reference[..., 1:] - lab_candidate[..., 1:], (kernel, kernel))
+    delta = np.sqrt((chroma**2).sum(axis=-1))
+    gray = cv2.absdiff(cv2.cvtColor(reference, cv2.COLOR_BGR2GRAY), cv2.cvtColor(candidate, cv2.COLOR_BGR2GRAY))
+    gray = cv2.blur(gray.astype(np.float32), (kernel, kernel))
+    return int(np.count_nonzero((delta > delta_c) & (gray <= gray_tolerance)))

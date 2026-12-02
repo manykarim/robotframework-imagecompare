@@ -2,6 +2,10 @@
 
 ## 0.4.0 (unreleased)
 
+### Breaking changes
+
+- `Compare Images` also fails on colour changes that keep the brightness (e.g. a red status badge turning a green of the same brightness), which the grayscale difference score can't see. Such comparisons passed before. Use `check_color=False` to compare brightness only. JPEG re-encodes and anti-aliasing noise are not reported as colour changes.
+
 ### Changes
 
 - New setter keywords with DocTest `VisualTest` names: `Set Threshold`, `Set Take Screenshots`, `Set Show Diff`, `Set Screenshot Format`, `Set Embed Screenshots` and `Set Screenshot Dir`. Values last until the end of the current test.
