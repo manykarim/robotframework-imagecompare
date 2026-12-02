@@ -738,9 +738,8 @@ class ImageCompare:
             within = within and counted <= budget["max_pixels"]
         if budget["max_ratio"] is not None:
             within = within and counted / total <= budget["max_ratio"]
-        note = f"{counted} of {total} pixels differ by more than {budget['intensity']}"
-        if budget["ignore_antialiasing"]:
-            note += f" (+{antialiased} anti-aliasing)"
+        # Without ignore_antialiasing nothing is classed as anti-aliasing, so the count is 0.
+        note = f"{counted} of {total} pixels differ by more than {budget['intensity']} (+{antialiased} anti-aliasing)"
         note += ", within the pixel budget" if within else ", above the pixel budget"
         return within, note
 
@@ -790,12 +789,18 @@ def _crop_template(template, crop):
 
 def _budget(max_diff_pixels, max_diff_ratio, pixel_intensity_threshold, ignore_antialiasing):
     """Validate the pixel-budget arguments; return None when no budget applies."""
-    if max_diff_pixels is not None and int(max_diff_pixels) < 0:
-        raise ValueError(f"max_diff_pixels must be 0 or more, got {max_diff_pixels}")
-    if max_diff_ratio is not None and not 0.0 <= float(max_diff_ratio) <= 1.0:
-        raise ValueError(f"max_diff_ratio must be between 0.0 and 1.0, got {max_diff_ratio}")
-    if not 0 <= int(pixel_intensity_threshold) <= 255:
-        raise ValueError(f"pixel_intensity_threshold must be between 0 and 255, got {pixel_intensity_threshold}")
+    if max_diff_pixels is not None:
+        max_diff_pixels = _whole_number("max_diff_pixels", max_diff_pixels, 0, None)
+    if max_diff_ratio is not None:
+        try:
+            if isinstance(max_diff_ratio, bool):
+                raise ValueError
+            max_diff_ratio = float(max_diff_ratio)
+        except (TypeError, ValueError):
+            raise ValueError(f"max_diff_ratio must be between 0.0 and 1.0, got {max_diff_ratio!r}") from None
+        if not 0.0 <= max_diff_ratio <= 1.0:
+            raise ValueError(f"max_diff_ratio must be between 0.0 and 1.0, got {max_diff_ratio}")
+    pixel_intensity_threshold = _whole_number("pixel_intensity_threshold", pixel_intensity_threshold, 0, 255)
     if max_diff_pixels is None and max_diff_ratio is None and not ignore_antialiasing:
         return None
     if max_diff_pixels is None and max_diff_ratio is None:
@@ -807,6 +812,22 @@ def _budget(max_diff_pixels, max_diff_ratio, pixel_intensity_threshold, ignore_a
         "intensity": int(pixel_intensity_threshold),
         "ignore_antialiasing": bool(ignore_antialiasing),
     }
+
+
+def _whole_number(name, value, minimum, maximum):
+    """Return ``value`` as an int within ``minimum``..``maximum`` (no maximum if None), or raise ``ValueError``."""
+    allowed = f"between {minimum} and {maximum}" if maximum is not None else f"{minimum} or more"
+    try:
+        if isinstance(value, bool):
+            raise ValueError
+        number = float(value)
+        if number != int(number):
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(f"{name} must be a whole number {allowed}, got {value!r}") from None
+    if number < minimum or (maximum is not None and number > maximum):
+        raise ValueError(f"{name} must be {allowed}, got {value!r}")
+    return int(number)
 
 
 def _format(value):

@@ -48,7 +48,7 @@ def test_filled_area_change_is_not_antialiasing():
     candidate = reference.copy()
     candidate[30:70, 30:70] = 100
     differing, antialiased, real = count_difference_pixels(reference, candidate, 20, True)
-    assert real > 1000 and antialiased < real
+    assert real > 1000 and antialiased == 0
 
 
 def test_colour_only_change_counts_only_in_plain_mode():
@@ -65,8 +65,14 @@ def test_colour_only_change_counts_only_in_plain_mode():
     ("kwargs", "name"),
     [
         ({"max_diff_pixels": -1}, "max_diff_pixels"),
+        ({"max_diff_pixels": 2.5}, "max_diff_pixels"),
+        ({"max_diff_pixels": True}, "max_diff_pixels"),
+        ({"max_diff_pixels": "x"}, "max_diff_pixels"),
         ({"max_diff_ratio": 1.5}, "max_diff_ratio"),
+        ({"max_diff_ratio": -0.1}, "max_diff_ratio"),
+        ({"max_diff_ratio": "x"}, "max_diff_ratio"),
         ({"pixel_intensity_threshold": 300}, "pixel_intensity_threshold"),
+        ({"pixel_intensity_threshold": -1}, "pixel_intensity_threshold"),
     ],
 )
 def test_invalid_budgets(robot_variables, write_image, kwargs, name):
@@ -117,6 +123,29 @@ def test_ignore_antialiasing_alone_means_budget_zero(robot_variables, write_imag
         )
 
 
+def test_change_below_intensity_threshold_passes_with_zero_budget(robot_variables, write_image):
+    reference = _textured()
+    candidate = cv2.add(reference, np.full_like(reference, 10))
+    ImageCompare().compare_images(
+        write_image("r.png", reference),
+        write_image("c.png", candidate),
+        max_diff_pixels=0,
+        pixel_intensity_threshold=20,
+    )
+
+
+def test_edge_only_differences_pass_with_ignore_antialiasing(robot_variables, write_image):
+    """A 1 px text shift: most differing pixels are on edges; a budget between real and all differing pixels decides."""
+    reference, candidate = _text("Total 19.99 EUR"), _text("Total 19.99 EUR", 1)
+    differing, antialiased, real = count_difference_pixels(reference, candidate, 20, True)
+    budget = (real + differing) // 2
+    assert real <= budget < differing
+    paths = write_image("r.png", reference), write_image("c.png", candidate)
+    ImageCompare().compare_images(*paths, ignore_antialiasing=True, max_diff_pixels=budget)
+    with pytest.raises(AssertionError, match="different"):
+        ImageCompare().compare_images(*paths, max_diff_pixels=budget)
+
+
 def test_budget_never_fails_a_passing_comparison(robot_variables, digit_pair):
     reference, candidate, _ = digit_pair
     ImageCompare().compare_images(reference, candidate, threshold=0.5, max_diff_pixels=0)
@@ -128,6 +157,9 @@ def test_budget_is_logged(robot_variables, digit_pair, monkeypatch):
     reference, candidate, count = digit_pair
     ImageCompare().compare_images(reference, candidate, max_diff_pixels=count, ignore_antialiasing=True)
     assert any(f"of {120 * 400} pixels differ by more than 20 (+" in m and "anti-aliasing" in m for m in messages)
+    messages.clear()
+    ImageCompare().compare_images(reference, candidate, max_diff_pixels=count)
+    assert any(f"{count} of {120 * 400} pixels differ by more than 20 (+0 anti-aliasing)" in m for m in messages)
 
 
 @pytest.mark.parametrize(

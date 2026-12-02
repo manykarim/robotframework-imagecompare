@@ -73,6 +73,10 @@ Guidance: keep `threshold=0` and no budget by default; mask dynamic regions; sta
 - The "Choosing a tolerance" table is in the `Compare Images` keyword docs (libdoc doesn't show the module docstring) and in the README.
 - The E3 order-page renders are not in the repository; the tests use a generated one-digit text change instead (`Total 19.99 EUR` → `Total 18.99 EUR`).
 
+### Cross-review (agy, plan mode)
+
+Confirmed the implementation notes. Fixed: the summary always names the anti-aliasing count (0 without `ignore_antialiasing`), as the logging requirement asks; budget arguments reject booleans, fractional and non-numeric values with errors naming them; new end-to-end tests for a sub-threshold change with budget 0 and for edge-only differences passing only with `ignore_antialiasing`, plus negative-value and plain-mode logging tests.
+
 ## Risks / Trade-offs
 
 - [Budgets let real one-digit changes pass] → Inherent; documented with numbers, defaults stay strict.
