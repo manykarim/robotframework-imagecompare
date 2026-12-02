@@ -59,6 +59,10 @@ The check runs on the masked images, like SSIM. Mask fill is identical in both i
 - [Numbers measured on Linux only] → Re-measured in a spike (scratchpad `ic-spikes/` (Windows 11, Python 3.13, OpenCV 5.1.0 and 4.14.0, 2026-12-02), `exp/colour_guard.py`, `jpeg_ssim.py`), identical on both OpenCV versions. JPEG q95/q85/q70 re-encodes of Beach_left.jpg, Farm_left.jpg and Beach_left.png give 0 guarded px (naive: up to 27,634), with 1−SSIM 0.0009–0.0385, so all pass at `threshold=0.05`. Windows Chromium noise (subpixel 0.25/0.5 px) gives 0 guarded px. Red/green rectangle 21,513 px, "OK" text 2,488 (2,616 on OpenCV 4.14, whose `putText` differs), 1 px-stroke label 888.
 - [Extra cost per comparison] → Lab conversion plus two box blurs, linear in the pixel count; small next to SSIM's Gaussian filters. Skipped for identical images.
 
+## Cross-review (agy, plan mode)
+
+No bugs; the task note on Robot's string conversion was confirmed. Fixed: the text test uses a threshold just above the anti-aliasing SSIM score, so it fails on the colour check; the ratio-within-threshold scenario is tested with a nonzero count; subpixel-shifted coloured text (0.25 and 0.5 px, rendered at 4x) gives 0 colour-only pixels, standing in for browser rendering noise; the mask test keeps an unmasked difference so the colour check runs; the keyword summary mentions the colour check.
+
 ## Migration Plan
 
 Ships in the 0.4.0 "parity" release (proposal §11). The changelog entry names the behaviour change and `check_color=False`. Rollback: users set `check_color=False`; no data migration.

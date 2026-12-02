@@ -74,9 +74,51 @@ def test_colour_swap_fails_by_default(robot_variables, pair, monkeypatch):
     assert any("pixels changed colour without changing brightness" in m for m in messages)
 
 
-def test_text_colour_change_fails(robot_variables, pair):
+def _summary(monkeypatch):
+    messages = []
+    monkeypatch.setattr(imagecompare.logger, "info", lambda m, html=False, **kw: messages.append(m))
+    return messages
+
+
+def test_text_colour_change_fails_on_the_colour_check(robot_variables, pair, monkeypatch):
+    # Anti-aliasing leaves gray differences of 1 level (1 - SSIM about 1e-6): a threshold above that lets SSIM
+    # pass, so the failure comes from the colour check.
+    messages = _summary(monkeypatch)
+    paths = pair(_ok_text())
+    ImageCompare().compare_images(*paths, threshold=0.0001, check_color=False)
     with pytest.raises(AssertionError, match="different"):
-        ImageCompare().compare_images(*pair(_ok_text()))
+        ImageCompare().compare_images(*paths, threshold=0.0001)
+    assert any("pixels changed colour without changing brightness" in m for m in messages)
+
+
+def test_colour_only_ratio_within_threshold_passes(robot_variables, pair):
+    reference, candidate = _rectangles()
+    ratio = color_only_pixels(reference, candidate) / (reference.shape[0] * reference.shape[1])
+    paths = pair((reference, candidate))
+    ImageCompare().compare_images(*paths, threshold=ratio)
+    with pytest.raises(AssertionError, match="different"):
+        ImageCompare().compare_images(*paths, threshold=ratio * 0.99)
+
+
+def _subpixel_text(quarter_pixels):
+    """Coloured text rendered at 4x and scaled down, shifted by ``quarter_pixels`` / 4 px (subpixel positioning)."""
+    big = np.full((480, 1600, 3), 255, np.uint8)
+    cv2.putText(
+        big,
+        "Status: shipped 19.99",
+        (40 + quarter_pixels, 280),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        4,
+        (200, 80, 20),
+        8,
+        cv2.LINE_AA,
+    )
+    return cv2.resize(big, (400, 120), interpolation=cv2.INTER_AREA)
+
+
+@pytest.mark.parametrize("quarter_pixels", [1, 2])
+def test_subpixel_rendering_noise_is_not_a_colour_change(quarter_pixels):
+    assert color_only_pixels(_subpixel_text(0), _subpixel_text(quarter_pixels)) == 0
 
 
 def test_check_can_be_disabled(robot_variables, pair):
@@ -89,9 +131,19 @@ def test_jpeg_reencode_passes_with_small_threshold(robot_variables, pair):
     ImageCompare().compare_images(*pair((image, reencoded)), threshold=0.05)
 
 
-def test_masked_colour_change_passes(robot_variables, pair):
+def test_masked_colour_change_does_not_count(robot_variables, pair, monkeypatch):
+    # A brightness change outside the mask keeps the images different, so the colour check really runs.
+    reference, candidate = _rectangles()
+    candidate[170:180, 10:20] = 200
+    calls = []
+    real = imagecompare.diff.color_only_pixels
+    monkeypatch.setattr(imagecompare.diff, "color_only_pixels", lambda *a, **k: calls.append(1) or real(*a, **k))
+    paths = pair((reference, candidate))
     mask = {"type": "coordinates", "x": 50, "y": 50, "width": 200, "height": 100}
-    ImageCompare().compare_images(*pair(_rectangles()), mask=mask)
+    ImageCompare().compare_images(*paths, mask=mask, threshold=0.01)
+    assert calls
+    with pytest.raises(AssertionError, match="different"):
+        ImageCompare().compare_images(*paths, threshold=0.01)
 
 
 def test_identical_images_skip_the_check(robot_variables, pair, monkeypatch):

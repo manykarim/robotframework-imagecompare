@@ -254,7 +254,8 @@ class ImageCompare:
         """Compares the images ``reference_image`` and ``test_image``.
 
         Result is passed if no visual differences are detected, i.e. if the difference score
-        (``1 - SSIM``) is not greater than the threshold.
+        (``1 - SSIM``) is not greater than the threshold and, with ``check_color`` (default), no more than that
+        share of the pixels changed colour without changing brightness.
 
         | = Argument = | = Description = |
         | ``placeholder_file`` | Path of a JSON file with masks for areas to ignore, or the masks as a dictionary or list. |
