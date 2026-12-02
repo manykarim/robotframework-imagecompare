@@ -3,6 +3,7 @@ Documentation       Reference runs create or replace references only when needed
 Library             ImageCompare    AS    Default
 Library             ImageCompare    reference_run=False    AS    NeverPromote
 Library             OperatingSystem
+Library             resources/LoadingFixtures.py
 Test Setup          Prepare Reference
 
 *** Variables ***
@@ -57,6 +58,12 @@ Import argument wins over the variable
     Set Test Variable    ${REFERENCE_RUN}    True
     Run Keyword And Expect Error    The compared images are different.
     ...    NeverPromote.Compare Images    ${REFERENCE}    ${TESTDATA}/Beach_right.jpg
+    Reference Should Be    ${TESTDATA}/Beach_left.jpg
+
+Different dimensions fail with the plain message outside a reference run
+    ${small}    ${unused}=    Create Transparent Pair    ${WORK}
+    Run Keyword And Expect Error    The compared images have different dimensions:*
+    ...    Default.Compare Images    ${REFERENCE}    ${small}
     Reference Should Be    ${TESTDATA}/Beach_left.jpg
 
 Missing candidate never promotes

@@ -465,6 +465,9 @@ class ImageCompare:
 class ComparisonFailed(AssertionError):
     """The images can't be compared as equal for a reason other than the score: different sizes, or too small."""
 
+    # Robot Framework would otherwise prefix the message with "ComparisonFailed: ".
+    ROBOT_SUPPRESS_NAME = True
+
 
 def _threshold(value):
     """Return ``value`` as a float between 0.0 and 1.0, or raise ``ValueError`` naming ``threshold``."""
