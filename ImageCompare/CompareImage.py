@@ -1,11 +1,12 @@
 import json
-import os
 import sys
 import time
 from os.path import split, splitext
 
 import cv2
 from robot.api import logger
+
+from .io import load_image
 
 
 class CompareImage:
@@ -16,6 +17,7 @@ class CompareImage:
 
         self.placeholder_file = kwargs.pop("placeholder_file", None)
         self.mask = kwargs.pop("mask", None)
+        self.role = kwargs.pop("role", "image")
         self.image = str(image)
         self.path, self.filename = split(image)
         self.filename_without_extension, self.extension = splitext(self.filename)
@@ -153,12 +155,8 @@ class CompareImage:
         return images_with_placeholders
 
     def load_image_into_array(self):
-        if os.path.isfile(self.image) is False:
-            raise AssertionError(f"The file does not exist: {self.image}")
         self.DPI = 72
-        img = cv2.imread(self.image)
-        if img is None:
-            raise AssertionError(f"No OpenCV Image could be created for file {self.image} . Maybe the file is corrupt?")
+        img = load_image(self.image, self.role)
         if self.opencv_images:
             self.opencv_images[0] = img
         else:

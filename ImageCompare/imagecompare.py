@@ -127,6 +127,11 @@ class ImageCompare:
 
         ``reference_image`` and ``test_image`` may be image files, e.g. png, jpg, or tiff.
 
+        Before comparing, both images are converted to 8-bit colour:
+        - Transparent pixels are composited onto white, so the colour stored under fully transparent pixels does not matter.
+        - Grayscale and 16-bit images are converted to 8-bit colour, and the EXIF orientation of photos is applied.
+        - Only the first page or frame of multi-page files (e.g. TIFF) is compared.
+
 
         Examples:
         | = Keyword =    |  = reference_image =  | = test_image =       |  = **kwargs = | = comment = |
@@ -152,9 +157,9 @@ class ImageCompare:
             raise AssertionError(f"The candidate file does not exist: {test_image}")
 
         reference_compare_image = CompareImage(
-            reference_image, placeholder_file=placeholder_file, DPI=self.DPI, mask=mask
+            reference_image, placeholder_file=placeholder_file, DPI=self.DPI, mask=mask, role="reference"
         )
-        candidate_compare_image = CompareImage(test_image, DPI=self.DPI)
+        candidate_compare_image = CompareImage(test_image, DPI=self.DPI, role="candidate")
 
         tic = time.perf_counter()
         if reference_compare_image.placeholders != []:
