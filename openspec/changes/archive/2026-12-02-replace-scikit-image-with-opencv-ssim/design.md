@@ -61,6 +61,10 @@ The `[tool.uv] constraint-dependencies` scipy floor from `modernize-packaging-an
 - [Peak memory on large pages] → Five float64 maps of an A4 page at 200 dpi are ~155 MB, the same order as scikit-image today. Acceptable; revisit only if users report problems.
 - [Removing the thread pools makes very large comparisons slower] → E5 shows the sequential prototype is faster (A4 different: 905 → 576 ms) because the pools were never doing parallel work.
 
+## Cross-review (agy, plan mode, after the merge)
+
+This change was merged (PR #9) before the agy review; the review ran afterwards on the merged diff and the current code. All spec scenarios are met and the implementation notes are sound. Fixed in a follow-up PR: `structural_similarity` rejects non-2D input; the dependency test ignores requirements behind extras; the CI wheels-only job asserts that exactly numpy, opencv-python-headless, robotframework and robotframework-imagecompare are installed; tests for a score equal to the threshold, no screenshots on the masked fast path, an image under 11 px wide and the 11x11 minimum.
+
 ## Migration Plan
 
 Ships in 0.3.0 with `modernize-packaging-and-ci`. No user action is needed; thresholds keep their meaning. Rollback: revert the commit and restore the two dependencies.

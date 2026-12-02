@@ -28,25 +28,19 @@ def load_image(path, role="image"):
     path = str(path)
     if not os.path.isfile(path):
         raise AssertionError(f"The {role} file does not exist: {path}")
-    data = np.fromfile(path, np.uint8)
+    try:
+        data = np.fromfile(path, np.uint8)
+    except OSError as error:
+        raise AssertionError(f"The {role} file can't be read: {path}: {error}") from None
     if data.size == 0:
         _unreadable(path)
     header = data[:8].tobytes()
     if header.startswith(JPEG_SIGNATURE) or header.startswith(BMP_SIGNATURE):
         return _decode_color(data, path)
-    if header == PNG_SIGNATURE:
-        has_alpha = _png_has_alpha(data)
-        if has_alpha is False:
-            return _decode_color(data, path)
-        if has_alpha:
-            return _decode_with_alpha(data, path)
-    # Other formats (WebP, TIFF, ...) or a PNG header that could not be parsed.
-    image = _decode(data, cv2.IMREAD_UNCHANGED)
-    if image is None:
-        _unreadable(path)
-    if image.ndim == 3 and image.shape[2] == 4:
-        return _composite_on_white(image)
-    return _decode_color(data, path)
+    if header == PNG_SIGNATURE and _png_has_alpha(data) is False:
+        return _decode_color(data, path)
+    # PNGs with alpha, other formats (WebP, TIFF, ...) and PNG headers that could not be parsed.
+    return _decode_with_alpha(data, path)
 
 
 def _unreadable(path):
@@ -73,22 +67,24 @@ def _decode_with_alpha(data, path):
         _unreadable(path)
     if image.ndim == 3 and image.shape[2] == 4:
         return _composite_on_white(image)
-    # E.g. a gray PNG with a tRNS colour key: OpenCV does not expose that alpha.
+    # No alpha channel, e.g. a WebP without alpha or a gray PNG with a tRNS colour key (OpenCV doesn't expose
+    # that alpha): decode as 0.2.0 did.
     return _decode_color(data, path)
 
 
 def _png_has_alpha(data):
     """Return True/False from the PNG header, or None if the chunks can't be parsed."""
-    raw = data.tobytes()
+    # A memoryview reads the chunk headers without copying the file contents.
+    raw = memoryview(data)
     try:
-        if raw[12:16] != b"IHDR":
+        if bytes(raw[12:16]) != b"IHDR":
             return None
         if raw[25] in PNG_ALPHA_COLOR_TYPES:
             return True
         position = 8
         while position + 8 <= len(raw):
-            length = int.from_bytes(raw[position : position + 4], "big")
-            chunk_type = raw[position + 4 : position + 8]
+            length = int.from_bytes(bytes(raw[position : position + 4]), "big")
+            chunk_type = bytes(raw[position + 4 : position + 8])
             if chunk_type == b"tRNS":
                 return True
             if chunk_type in (b"IDAT", b"IEND"):

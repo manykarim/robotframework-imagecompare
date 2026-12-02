@@ -48,7 +48,12 @@ def test_identical_images_take_the_fast_path(robot_variables, screenshots, monke
     assert screenshots() == []
 
 
-def test_identical_after_masking(robot_variables, monkeypatch):
+def test_score_equal_to_threshold_passes(robot_variables):
+    score = ImageCompare().check_for_differences(cv2.imread(BEACH_LEFT), cv2.imread(BEACH_RIGHT), threshold=1)["score"]
+    ImageCompare().compare_images(BEACH_LEFT, BEACH_RIGHT, threshold=score, check_color=False)
+
+
+def test_identical_after_masking(robot_variables, monkeypatch, screenshots):
     # The date stamp differs, and the area mask covers it.
     def fail(*args, **kwargs):
         raise AssertionError("SSIM must not run for images that are identical after masking")
@@ -59,6 +64,7 @@ def test_identical_after_masking(robot_variables, monkeypatch):
         str(TESTDATA / "Beach_date.png"),
         placeholder_file=str(TESTDATA / "area_mask.json"),
     )
+    assert screenshots() == []
 
 
 def test_identical_images_still_logged_with_take_screenshots(robot_variables, screenshots):

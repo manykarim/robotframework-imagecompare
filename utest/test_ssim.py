@@ -40,9 +40,23 @@ def test_shape_mismatch():
         structural_similarity(np.zeros((20, 20), np.uint8), np.zeros((20, 21), np.uint8))
 
 
+@pytest.mark.parametrize("shape", [(20,), (20, 20, 3)])
+def test_only_2d_images(shape):
+    with pytest.raises(ValueError, match="2D grayscale"):
+        structural_similarity(np.zeros(shape, np.uint8), np.zeros(shape, np.uint8))
+
+
+def test_smallest_supported_size():
+    a = np.random.default_rng(0).integers(0, 256, (11, 11), dtype=np.uint8)
+    mean, _ = structural_similarity(a, a)
+    assert mean == pytest.approx(1.0)
+
+
 def test_too_small():
     with pytest.raises(ValueError, match="at least 11x11"):
         structural_similarity(np.zeros((10, 40), np.uint8), np.zeros((10, 40), np.uint8))
+    with pytest.raises(ValueError, match="at least 11x11"):
+        structural_similarity(np.zeros((40, 10), np.uint8), np.zeros((40, 10), np.uint8))
 
 
 def _noise_pair(rng):

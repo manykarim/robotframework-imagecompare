@@ -23,8 +23,10 @@ def structural_similarity(a, b, data_range=255.0):
     """Return ``(mean_ssim, ssim_map)`` for two grayscale images of the same shape.
 
     The mean leaves out the border of half a window, as scikit-image does.
-    Raises ``ValueError`` if the shapes differ or an image is smaller than the 11x11 window.
+    Raises ``ValueError`` if the images are not 2D, the shapes differ or an image is smaller than the 11x11 window.
     """
+    if a.ndim != 2 or b.ndim != 2:
+        raise ValueError(f"Input images must be 2D grayscale arrays, got {a.shape} and {b.shape}")
     if a.shape != b.shape:
         raise ValueError(f"Input images must have the same shape: {a.shape} vs {b.shape}")
     if min(a.shape[:2]) < WIN_SIZE:

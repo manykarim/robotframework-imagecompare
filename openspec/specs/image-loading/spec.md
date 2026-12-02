@@ -47,7 +47,7 @@ Images without an alpha channel that carry an EXIF orientation tag SHALL be comp
 - **THEN** the images have the same dimensions and the comparison does not fail on a dimension mismatch
 
 ### Requirement: Missing file errors
-When the reference or the candidate file does not exist, `Compare Images` SHALL fail with `The reference file does not exist: <path>` or `The candidate file does not exist: <path>` respectively. A missing reference during a reference run is handled by the reference-run rules instead.
+When the reference or the candidate file does not exist, `Compare Images` SHALL fail with a message starting with `The reference file does not exist: <path>` or `The candidate file does not exist: <path>` respectively. A missing reference during a reference run is handled by the reference-run rules instead (outside a reference run, the reference-run capability adds a hint on how to create it).
 
 #### Scenario: Missing candidate
 - **WHEN** `Compare Images` is called with an existing reference and a candidate path that does not exist
@@ -55,7 +55,7 @@ When the reference or the candidate file does not exist, `Compare Images` SHALL 
 
 #### Scenario: Missing reference outside a reference run
 - **WHEN** `Compare Images` is called with a reference path that does not exist and no reference run is active
-- **THEN** the keyword fails with `The reference file does not exist: <reference path>`
+- **THEN** the keyword fails with a message starting with `The reference file does not exist: <reference path>`
 
 ### Requirement: Unreadable file errors
 When a file exists but cannot be decoded as an image (empty, truncated, corrupt or another file type), `Compare Images` SHALL fail with an assertion error that names the file and says that it could not be read as an image.

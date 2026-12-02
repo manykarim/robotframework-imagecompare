@@ -15,6 +15,11 @@ TESTDATA = Path(__file__).resolve().parent.parent / "atest" / "testdata"
 RNG = np.random.default_rng(7)
 
 
+def _imread(path):
+    """What cv2.imread returns, but read through Python's file API (works with non-ASCII paths on Windows)."""
+    return cv2.imdecode(np.fromfile(str(path), np.uint8), cv2.IMREAD_COLOR)
+
+
 def _encode(path, image, ext=None, params=()):
     ok, data = cv2.imencode(ext or path.suffix, image, list(params))
     assert ok
@@ -57,7 +62,7 @@ def _exif_orientation_jpeg(path, image, orientation):
 
 
 def _opaque_cases(tmp_path):
-    beach = cv2.imread(str(TESTDATA / "Beach_left.jpg"))
+    beach = _imread(TESTDATA / "Beach_left.jpg")
     rgb16 = RNG.integers(0, 65536, (64, 64, 3), dtype=np.uint16)
     rgb16[0, :6, 0] = [127, 128, 255, 256, 32767, 32896]  # rounding edge cases
     rgba16 = np.dstack([rgb16, np.full((64, 64), 65535, np.uint16)])
@@ -82,7 +87,8 @@ def _opaque_cases(tmp_path):
 )
 def test_load_matches_imread_for_opaque_images(tmp_path, case):
     path = _opaque_cases(tmp_path)[case]
-    expected = cv2.imread(str(path))
+    # imdecode(IMREAD_COLOR) of the bytes is what cv2.imread returns, also for non-ASCII temp paths.
+    expected = _imread(path)
     loaded = load_image(path)
     assert loaded.dtype == np.uint8
     assert loaded.shape == expected.shape
@@ -90,7 +96,7 @@ def test_load_matches_imread_for_opaque_images(tmp_path, case):
 
 
 def test_load_applies_exif_orientation(tmp_path):
-    beach = cv2.imread(str(TESTDATA / "Beach_left.jpg"))[:300, :450]
+    beach = _imread(TESTDATA / "Beach_left.jpg")[:300, :450]
     assert load_image(_exif_orientation_jpeg(tmp_path / "exif6.jpg", beach, 6)).shape[:2] == (450, 300)
 
 
@@ -116,6 +122,59 @@ def test_load_hidden_colour_under_full_transparency(tmp_path):
     assert (a[:, 16:] == 255).all()
 
 
+@pytest.mark.parametrize(
+    ("colour", "alpha", "expected"), [((200, 100, 50), 128, (227, 177, 152)), ((0, 0, 255), 64, (191, 191, 255))]
+)
+def test_load_partial_alpha_blends_the_colour(tmp_path, colour, alpha, expected):
+    image = np.zeros((8, 8, 4), np.uint8)
+    image[..., :3] = colour
+    image[..., 3] = alpha
+    loaded = load_image(_encode(tmp_path / "partial.png", image))
+    assert np.abs(loaded.astype(int) - expected).max() <= 1
+
+
+def test_load_gray_alpha_png(tmp_path):
+    # Colour type 4 (gray + alpha), written by hand: gray 0 at alpha 0 and at alpha 255.
+    path = _png(tmp_path / "gray_alpha.png", [[0, 0, 0, 255] * 4] * 4, 4)
+    loaded = load_image(path)
+    assert (loaded[:, 0::2] == 255).all() and (loaded[:, 1::2] == 0).all()
+
+
+def test_load_rgb_with_trns_colour_key(tmp_path):
+    # RGB PNG whose pure red is declared transparent by a tRNS colour key.
+    path = _png(
+        tmp_path / "rgb_trns.png",
+        [[255, 0, 0, 0, 0, 255] * 4] * 4,
+        2,
+        [_png_chunk(b"tRNS", struct.pack(">HHH", 255, 0, 0))],
+    )
+    loaded = load_image(path)
+    assert (loaded[:, 0::2] == 255).all()  # transparent red -> white
+    assert (loaded[:, 1::2] == (255, 0, 0)).all()  # opaque blue (BGR)
+
+
+def test_load_webp_with_alpha(tmp_path):
+    image = np.zeros((16, 16, 4), np.uint8)
+    image[..., :3] = (0, 0, 255)
+    image[:, 8:, 3] = 255
+    path = _encode(tmp_path / "alpha.webp", image, params=[cv2.IMWRITE_WEBP_QUALITY, 101])
+    loaded = load_image(path)
+    assert (loaded[:, :8] == 255).all()
+    assert (loaded[:, 8:] == (0, 0, 255)).all()
+
+
+def test_load_unreadable_file_is_an_assertion(tmp_path, monkeypatch):
+    path = tmp_path / "locked.png"
+    path.write_bytes(b"\x89PNG")
+
+    def denied(*args, **kwargs):
+        raise PermissionError("access denied")
+
+    monkeypatch.setattr("ImageCompare.io.np.fromfile", denied)
+    with pytest.raises(AssertionError, match="The candidate file can't be read: .*access denied"):
+        load_image(path, "candidate")
+
+
 @pytest.mark.parametrize("alpha", [127, 128])
 def test_load_semi_transparent_black_is_mid_gray(tmp_path, alpha):
     image = np.zeros((16, 16, 4), np.uint8)
@@ -139,7 +198,7 @@ def test_load_palette_with_trns_is_composited(tmp_path):
 
 def test_load_gray_with_trns_falls_back_to_imread_color(tmp_path):
     path = _png(tmp_path / "gray_trns.png", [[0, 200] * 8] * 16, 0, [_png_chunk(b"tRNS", struct.pack(">H", 0))])
-    assert np.array_equal(load_image(path), cv2.imread(str(path)))
+    assert np.array_equal(load_image(path), _imread(path))
 
 
 def test_load_float_tiff_with_alpha(tmp_path):
@@ -153,9 +212,9 @@ def test_load_float_tiff_with_alpha(tmp_path):
 
 
 def test_load_webp_without_alpha_matches_imread(tmp_path):
-    beach = cv2.imread(str(TESTDATA / "Beach_left.jpg"))[:64, :64]
+    beach = _imread(TESTDATA / "Beach_left.jpg")[:64, :64]
     path = _encode(tmp_path / "image.webp", beach, params=[cv2.IMWRITE_WEBP_QUALITY, 101])
-    assert np.array_equal(load_image(path), cv2.imread(str(path)))
+    assert np.array_equal(load_image(path), _imread(path))
 
 
 @pytest.mark.parametrize("role", ["reference", "candidate"])
@@ -186,7 +245,7 @@ def test_load_unreadable_file(tmp_path, name, content):
 def test_compare_images_under_unicode_directory(tmp_path, robot_variables):
     directory = tmp_path / "Bestätigung ✓"
     directory.mkdir()
-    beach = cv2.imread(str(TESTDATA / "Beach_left.jpg"))
+    beach = _imread(TESTDATA / "Beach_left.jpg")
     reference = _encode(directory / "reference.png", beach)
     candidate = _encode(directory / "candidate.png", beach)
     assert np.array_equal(load_image(reference), beach)

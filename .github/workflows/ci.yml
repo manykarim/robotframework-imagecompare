@@ -104,6 +104,9 @@ jobs:
           if [ -f wheels-venv/bin/python ]; then PY=wheels-venv/bin/python; else PY=wheels-venv/Scripts/python.exe; fi
           echo "PY=$PY" >> "$GITHUB_ENV"
           uv pip install --python "$PY" --only-binary :all: dist/*.whl
+      - name: Only the expected distributions are installed
+        run: |
+          "$PY" -c "import importlib.metadata as m; names = sorted({d.metadata['Name'].lower() for d in m.distributions()}); print(names); assert names == ['numpy', 'opencv-python-headless', 'robotframework', 'robotframework-imagecompare'], names"
       - name: Acceptance tests against the installed package
         # Run from atest/ so the source tree is not on sys.path.
         working-directory: atest
