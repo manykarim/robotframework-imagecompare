@@ -272,6 +272,10 @@ class ImageCompare:
         max_diff_ratio: float | None = None,
         pixel_intensity_threshold: int = 20,
         ignore_antialiasing: bool = False,
+        resize_candidate: bool = False,
+        blur: bool = False,
+        block_based_ssim: bool = False,
+        block_size: int = 32,
         **kwargs,
     ):
         """Compares the images ``reference_image`` and ``test_image``.
@@ -290,6 +294,10 @@ class ImageCompare:
         | ``max_diff_ratio`` | Pass anyway if at most this share of the pixels (0.0 to 1.0) differs. Default: no budget. |
         | ``pixel_intensity_threshold`` | How much (0 to 255) a pixel must change to count for the budgets. Default ``20``. |
         | ``ignore_antialiasing`` | Don't count differences on high-contrast edges in both images. Default ``False``. |
+        | ``resize_candidate`` | Scale the candidate to the reference size first if the sizes differ. Default ``False``. |
+        | ``blur`` | Smooth both images before the difference score is computed. Default ``False``. |
+        | ``block_based_ssim`` | Also require every ``block_size`` block to be within ``threshold``. Default ``False``. |
+        | ``block_size`` | Block size in pixels for ``block_based_ssim``. Default ``32``. |
 
         Unknown arguments are ignored with a warning in the log.
 
@@ -306,6 +314,18 @@ class ImageCompare:
         anti-aliasing noise is ignored, and fails when their share of all pixels exceeds ``threshold``. Changes
         smaller than about 7x7 pixels can be missed. Use ``check_color=False`` to compare brightness only, as 0.3
         and earlier did.
+
+        *Preprocessing.* ``resize_candidate`` scales a candidate of a different size to the reference size (with
+        ``INTER_AREA``, stretching if the aspect ratio differs) before masks are applied, so masks stay in reference
+        coordinates; both sizes are logged. ``blur`` applies a Gaussian blur (kernel width/30, at least 3) to both
+        grayscale images for the difference score only: the colour check, pixel budgets and screenshots use the
+        original images. ``block_based_ssim`` checks, after the overall score passed, the score of every
+        ``block_size`` block of the similarity map, so that a small local change is not averaged away. Use it with
+        ``threshold > 0`` (with ``0`` the overall score already fails on any change), and note that a block score is
+        much more sensitive than the overall one: a JPEG q95 re-encode of an A4 page scored 0.0003 overall but
+        0.0035 in its worst 32 px block. Block scores reuse the overall similarity map, so they differ slightly from
+        DocTest's, which recomputes SSIM per block. A block with inverted structure scores above 1 and always fails
+        the block check (pixel budgets can still let the comparison pass).
 
         *Pixel budgets.* When the difference score exceeds ``threshold``, ``max_diff_pixels`` and ``max_diff_ratio``
         let the comparison pass anyway if few enough pixels differ by more than ``pixel_intensity_threshold`` (in any
@@ -363,6 +383,7 @@ class ImageCompare:
         threshold = self.threshold if threshold is None else _threshold(threshold)
         dpi = self.dpi if DPI is None else _dpi(DPI)
         budget = _budget(max_diff_pixels, max_diff_ratio, pixel_intensity_threshold, ignore_antialiasing)
+        block_size = _whole_number("block_size", block_size, 1, None)
         # Validate masks before anything is compared or saved as a new reference.
         mask_list = masks.load_masks(placeholder_file, mask)
 
@@ -384,6 +405,12 @@ class ImageCompare:
         candidate = CompareImage(test_image, role="candidate").opencv_images[0]
 
         tic = time.perf_counter()
+        if resize_candidate and reference.shape[:2] != candidate.shape[:2]:
+            logger.info(
+                f"Resized the candidate from {candidate.shape[1]}x{candidate.shape[0]} "
+                f"to the reference size {reference.shape[1]}x{reference.shape[0]}"
+            )
+            candidate = cv2.resize(candidate, (reference.shape[1], reference.shape[0]), interpolation=cv2.INTER_AREA)
         if mask_list:
             # Rectangles come from the reference size and are applied to both images.
             height, width = reference.shape[:2]
@@ -393,7 +420,15 @@ class ImageCompare:
             candidate = self._apply_masks(candidate, rects)
 
         try:
-            result = self.check_for_differences(reference, candidate, threshold, check_color, budget)
+            result = self.check_for_differences(
+                reference,
+                candidate,
+                threshold,
+                check_color,
+                budget,
+                blur=blur,
+                block_size=block_size if block_based_ssim else None,
+            )
         except ComparisonFailed as error:
             logger.info(f"Compare Images failed: {error} ({time.perf_counter() - tic:0.3f} s)")
             # Different dimensions or too small to analyse: in a reference run the candidate is the new baseline.
@@ -661,7 +696,9 @@ class ImageCompare:
             suffix,
         )
 
-    def check_for_differences(self, reference, candidate, threshold, check_color=True, budget=None):
+    def check_for_differences(
+        self, reference, candidate, threshold, check_color=True, budget=None, blur=False, block_size=None
+    ):
         """Compare two loaded images and log the screenshots.
 
         Returns a dict with ``similar``, ``score`` (``1 - SSIM``), ``threshold``, ``changed_pixels`` and a
@@ -692,14 +729,23 @@ class ImageCompare:
                 f"got {reference.shape[1]}x{reference.shape[0]}."
             )
 
-        mean, _ = ssim.structural_similarity(
-            cv2.cvtColor(reference, cv2.COLOR_BGR2GRAY), cv2.cvtColor(candidate, cv2.COLOR_BGR2GRAY)
-        )
+        gray_reference = cv2.cvtColor(reference, cv2.COLOR_BGR2GRAY)
+        gray_candidate = cv2.cvtColor(candidate, cv2.COLOR_BGR2GRAY)
+        if blur:
+            # Only the difference score uses the blurred images.
+            kernel = _blur_kernel(reference.shape[1])
+            gray_reference = cv2.GaussianBlur(gray_reference, (kernel, kernel), 1.5)
+            gray_candidate = cv2.GaussianBlur(gray_candidate, (kernel, kernel), 1.5)
+        mean, ssim_map = ssim.structural_similarity(gray_reference, gray_candidate)
         score = 1 - mean
         difference = diff.color_difference(reference, candidate)
         changed_pixels = int(np.count_nonzero(difference))
         similar = score <= threshold
         notes = []
+        if similar and block_size:
+            worst = diff.worst_block_score(ssim_map, block_size)
+            notes.append(f"worst {block_size} px block score {worst:.6f}")
+            similar = worst <= threshold
         if not similar and budget is not None:
             similar, note = self._within_budget(reference, candidate, budget)
             notes.append(note)
@@ -828,6 +874,12 @@ def _whole_number(name, value, minimum, maximum):
     if number < minimum or (maximum is not None and number > maximum):
         raise ValueError(f"{name} must be {allowed}, got {value!r}")
     return int(number)
+
+
+def _blur_kernel(width):
+    """Gaussian kernel size for ``blur``: width / 30, rounded up to an odd number, at least 3 (as DocTest)."""
+    kernel = max(3, int(np.ceil(width / 30)))
+    return kernel if kernel % 2 else kernel + 1
 
 
 def _format(value):

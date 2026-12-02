@@ -54,6 +54,16 @@ The score is `1 − mean`, never `abs(...)`. A block whose structure is inverted
   - *Resize:* a 800×480 page scored 0.0020 after a 2× capture was scaled back with `INTER_AREA` (equal to `INTER_LINEAR`). A ½× capture scaled up scored 0.0229 with `INTER_AREA`, 0.0303 with `INTER_LINEAR` and 0.0235 with `INTER_CUBIC`, so `INTER_AREA` is also the best choice for upscaling.
 - [The block check is far more sensitive than the global score] → A JPEG q95 re-encode of the A4 page scores 0.0003 globally, but its worst 32 px block scores 0.0035 (OpenCV 5.1) / 0.0042 (4.14), so it fails at `threshold=0.002`. The docs must say that the threshold has to cover per-block noise when `block_based_ssim` is on (roughly 10× the global noise score in this case).
 
+## Implementation notes
+
+- Order inside the comparison: SSIM → block check (only if SSIM passed) → pixel budgets (relax SSIM and block failures) → colour check.
+- `block_size` is validated (≥ 1) with the other arguments, only when `block_based_ssim` is on, before any file is read.
+- The A4 fixture is generated in the tests (40 text lines, "CHANGED" added at x=1100, y=600).
+
+## Cross-review (agy, plan mode)
+
+The implementation notes were confirmed. Fixed: `block_size` is validated as a positive whole number (booleans, fractions and text rejected) on every call; tests for `block_size=64` and its log line, masks applied to the resized candidate, a non-square resize and its log line, and pixel budgets that count the unblurred images; the docs say that pixel budgets can still pass a comparison whose block check failed.
+
 ## Migration Plan
 
 Additive, ships in 0.4.0. No migration.

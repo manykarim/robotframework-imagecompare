@@ -67,6 +67,30 @@
       "type": "bool"
     },
     {
+      "default": "False",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "resize_candidate",
+      "type": "bool"
+    },
+    {
+      "default": "False",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "blur",
+      "type": "bool"
+    },
+    {
+      "default": "False",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "block_based_ssim",
+      "type": "bool"
+    },
+    {
+      "default": "32",
+      "kind": "POSITIONAL_OR_NAMED",
+      "name": "block_size",
+      "type": "int"
+    },
+    {
       "default": null,
       "kind": "VAR_NAMED",
       "name": "kwargs",
