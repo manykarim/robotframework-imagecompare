@@ -28,6 +28,8 @@ After `typed-library-arguments` and `fix-screenshot-logging`, `ImageCompare.__in
    - *Alternative:* `os.path.relpath` from the log dir to an absolute directory. Rejected because it fails across Windows drives and breaks when the log is moved.
 5. **The pabot prefix applies to file names in both modes.** Embedding has no file name, so pabot is irrelevant there.
 
+6. **Cross-review (agy, plan mode).** All spec scenarios met; the task notes on `output.xml` and the DocTest parity run are sound. Fixed: the embedding branch now catches `cv2.error` like the file branch; the acceptance tests toggle `Set Take Screenshots` from on to off, clear their output folders first, check that embedding writes no files, and cover `Set Embed Screenshots`; the unit test decodes the embedded image; the changelog notes the `SCREENSHOT_DIRECTORY` rename.
+
 ## Risks / Trade-offs
 
 - [Large logs with embedding: a failing A4 @ 200 dpi comparison logs ~3 images of several MB each] → The keyword doc says so and recommends `jpg` with embedding. The default stays off.

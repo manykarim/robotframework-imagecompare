@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+### Changes
+
+- New setter keywords with DocTest `VisualTest` names: `Set Threshold`, `Set Take Screenshots`, `Set Show Diff`, `Set Screenshot Format`, `Set Embed Screenshots` and `Set Screenshot Dir`. Values last until the end of the current test.
+- New import argument `embed_screenshots`: embeds screenshots in `log.html` as base64 images instead of writing files.
+- For Python code that uses the library class directly: the `SCREENSHOT_DIRECTORY` attribute is replaced by `screenshot_dir` (a `Path`).
+- New import argument `screenshot_dir`: the folder for screenshot files, relative to the log folder (default `screenshots`) or absolute.
+
 ## 0.3.0 (unreleased)
 
 ### Breaking changes
