@@ -1,12 +1,22 @@
 # Builds the package with uv and uploads it to PyPI.
 # Uses PyPI trusted publishing (OIDC): no API token is stored in the repo.
-# One-time setup on PyPI: project robotframework-imagecompare -> Publishing ->
-# add a GitHub publisher (owner manykarim, repo robotframework-imagecompare,
-# workflow python-publish.yml, environment pypi).
+# The PyPI trusted publisher is registered for this file name (python-publish.yml)
+# and environment "pypi"; renaming either breaks publishing.
+#
+# Releases: push a tag "v<version>" matching ImageCompare/version.py, or run the
+# workflow manually (set dry-run to build and check without uploading).
 
 name: Upload Python Package
 
-on: workflow_dispatch
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Build and check everything, but do not upload to PyPI
+        type: boolean
+        default: false
 
 jobs:
   deploy:
@@ -21,12 +31,20 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         with:
-          python-version: "3.11"
+          python-version: "3.13"
       - name: Check lockfile is up to date
         run: uv lock --check
-      - name: Acceptance tests
-        run: uv run --locked robot --outputdir results atest
+      - name: Check tag matches the library version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(uv run --locked python -c "import ImageCompare; print(ImageCompare.__version__)")
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match ImageCompare.__version__ ${version} (expected v${version})"
+            exit 1
+          fi
+      - name: Tests
+        run: uv run --locked invoke tests
       - name: Build package
         run: uv build
       - name: Publish package
-        run: uv publish --trusted-publishing always
+        run: uv publish --trusted-publishing always ${{ inputs.dry-run && '--dry-run' || '' }}
