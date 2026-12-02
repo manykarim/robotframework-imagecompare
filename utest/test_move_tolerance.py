@@ -90,7 +90,50 @@ def compare(robot_variables, write_image, monkeypatch):
 
 def test_shift_within_tolerance_passes(compare):
     compare(_page((2, 0)), move_tolerance=3)
-    assert any("only moved (" in m for m in compare.messages)
+    regions = [m for m in compare.messages if m.startswith("Movement: area at (")]
+    assert regions and all("moved 2.00 px, within the 3 px tolerance" in m for m in regions)
+    assert any("changed areas moved within the 3 px tolerance" in m for m in compare.messages)
+
+
+def test_rejected_fill_is_logged(compare):
+    with pytest.raises(AssertionError):
+        compare(_page(button_fill=(230, 150, 60)), move_tolerance=5)
+    assert any(
+        m.startswith("Movement: area at (") and "could not be matched as moved content within 5 px" in m
+        for m in compare.messages
+    )
+
+
+@pytest.mark.parametrize("tolerance", [None, 0])
+def test_disabled_by_default_and_zero(compare, tolerance):
+    with pytest.raises(AssertionError, match="different"):
+        compare(_page((2, 0)), move_tolerance=tolerance)
+    assert not any(m.startswith("Movement:") for m in compare.messages)
+
+
+def test_no_changed_areas_fails():
+    image = _page()
+    difference = color_difference(image, image)
+    assert ImageCompare()._only_moved(image, image, difference, 3) == (False, "no changed areas to search for movement")
+
+
+def test_tiny_template_is_rejected():
+    area = _page()[60:66, 30:36]
+    assert find_moved_offset(area, area, 3) is None
+
+
+def test_recoloured_full_width_band_is_not_movement(compare, write_image):
+    # The band is uniform horizontally, so every horizontal offset matches equally well.
+    def band(gray):
+        image = np.full((120, 300, 3), 255, np.uint8)
+        image[40:80] = gray
+        return image
+
+    reference, candidate = band(200), band(199)
+    assert find_moved_offset(reference[20:100], candidate[20:100], 3) == (0, 0)
+    paths = write_image("band_r.png", reference), write_image("band_c.png", candidate)
+    with pytest.raises(AssertionError, match="different"):
+        ImageCompare().compare_images(*paths, move_tolerance=3, check_color=False)
 
 
 def test_shift_beyond_tolerance_fails(compare):
@@ -125,9 +168,10 @@ def test_subtle_recolour_is_reported_as_changed_in_place(compare):
     assert any("changed in place, it did not move" in m for m in compare.messages)
 
 
-def test_negative_tolerance_is_rejected(robot_variables):
+@pytest.mark.parametrize("tolerance", [-2, 1.5, True, "x"])
+def test_invalid_tolerance_is_rejected(robot_variables, tolerance):
     with pytest.raises(ValueError, match="move_tolerance"):
-        ImageCompare().compare_images("a.png", "b.png", move_tolerance=-2)
+        ImageCompare().compare_images("a.png", "b.png", move_tolerance=tolerance)
 
 
 def test_string_tolerance_from_robot(compare):

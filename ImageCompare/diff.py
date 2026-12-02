@@ -161,6 +161,11 @@ def find_moved_offset(reference_area, candidate_area, max_shift):
     gray_candidate = cv2.cvtColor(candidate_area, cv2.COLOR_BGR2GRAY)
     result = cv2.matchTemplate(gray_candidate, gray_template, cv2.TM_SQDIFF_NORMED)
     min_val, _, (x, y), _ = cv2.minMaxLoc(result)
+    # minMaxLoc breaks ties toward the top-left. Content that matches as well at its original position (e.g. a
+    # full-width band recoloured by a few levels) has not moved, so the original position wins a tie.
+    if result[m, m] <= min_val + 1e-6:
+        x, y = m, m
+        min_val = float(result[m, m])
     if min_val > MOVE_MATCH_LIMIT:
         return None
     patch = candidate_area[y : y + template.shape[0], x : x + template.shape[1]]

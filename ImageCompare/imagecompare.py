@@ -802,7 +802,6 @@ class ImageCompare:
             return False, "no changed areas to search for movement"
         pad = move_tolerance + 2
         height, width = reference.shape[:2]
-        distances = []
         for rect in rects:
             y0, x0 = max(0, rect["y"] - pad), max(0, rect["x"] - pad)
             y1 = min(height, rect["y"] + rect["height"] + pad)
@@ -810,14 +809,20 @@ class ImageCompare:
             area = f"area at ({rect['x']}, {rect['y']}) {rect['width']}x{rect['height']}"
             offset = diff.find_moved_offset(reference[y0:y1, x0:x1], candidate[y0:y1, x0:x1], move_tolerance)
             if offset is None:
-                return False, f"{area} was not found unchanged within {move_tolerance} px"
-            if offset == (0, 0):
-                return False, f"{area} changed in place, it did not move"
-            distance = float(np.hypot(*offset))
-            if distance > move_tolerance:
-                return False, f"{area} moved {distance:.2f} px, more than {move_tolerance} px"
-            distances.append(f"{distance:.2f}")
-        return True, f"{len(rects)} changed areas only moved ({', '.join(distances)} px)"
+                reason = f"{area} could not be matched as moved content within {move_tolerance} px"
+            elif offset == (0, 0):
+                reason = f"{area} changed in place, it did not move"
+            elif np.hypot(*offset) > move_tolerance:
+                reason = f"{area} moved {np.hypot(*offset):.2f} px, more than the {move_tolerance} px tolerance"
+            else:
+                logger.info(
+                    f"Movement: {area} moved {np.hypot(*offset):.2f} px, within the {move_tolerance} px tolerance"
+                )
+                continue
+            # The first area that did not just move decides; the areas after it are not searched.
+            logger.info(f"Movement: {reason}")
+            return False, reason
+        return True, f"all {len(rects)} changed areas moved within the {move_tolerance} px tolerance"
 
     def _within_budget(self, reference, candidate, budget):
         """Return whether the differing pixels fit the budget, and a note for the summary."""
