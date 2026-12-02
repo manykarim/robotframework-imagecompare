@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from ImageCompare import ImageCompare
-from ImageCompare.imagecompare import grab_contours
+from ImageCompare.diff import grab_contours
 
 TESTDATA = Path(__file__).resolve().parent.parent / "atest" / "testdata"
 BEACH_LEFT = str(TESTDATA / "Beach_left.jpg")
@@ -34,7 +34,7 @@ def test_passes_within_threshold(robot_variables, screenshots):
 def test_score_is_one_minus_ssim(robot_variables):
     reference = cv2.imread(BEACH_LEFT)
     candidate = cv2.imread(BEACH_RIGHT)
-    score = ImageCompare().check_for_differences(reference, candidate, threshold=1)
+    score = ImageCompare().check_for_differences(reference, candidate, threshold=1)["score"]
     assert score == pytest.approx(0.0183035356, abs=1e-9)
 
 
@@ -44,7 +44,7 @@ def test_identical_images_take_the_fast_path(robot_variables, screenshots, monke
 
     monkeypatch.setattr("ImageCompare.ssim.structural_similarity", fail)
     image = cv2.imread(BEACH_LEFT)
-    assert ImageCompare().check_for_differences(image, image.copy(), threshold=0) == 0
+    assert ImageCompare().check_for_differences(image, image.copy(), threshold=0)["score"] == 0
     assert screenshots() == []
 
 

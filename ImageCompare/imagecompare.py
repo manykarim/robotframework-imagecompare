@@ -131,7 +131,7 @@ from robot.api.deco import keyword, library
 from robot.libraries.BuiltIn import BuiltIn, RobotNotRunningError
 from robot.utils import is_truthy
 
-from . import masks, ssim
+from . import diff, masks, ssim
 from .CompareImage import CompareImage
 from .version import __version__
 
@@ -165,8 +165,8 @@ class ImageCompare:
         | = Argument = | = Description = |
         | ``threshold`` | Largest difference score (``1 - SSIM``) that still passes, between ``0.0`` and ``1.0``. Default ``0.0``: any difference fails. |
         | ``take_screenshots`` | Log a side-by-side screenshot of reference and candidate for every comparison, also passing ones. Default ``False``. |
-        | ``show_diff`` | Also log the difference map of failing comparisons. Default ``False``. |
-        | ``screenshot_format`` | ``jpg`` (default) or ``png``. |
+        | ``show_diff`` | Also log the per-pixel difference image of failing comparisons. Default ``False``. |
+        | ``screenshot_format`` | ``jpg`` (default; ``jpeg`` is accepted) or ``png``. Other values fail the import. |
         | ``DPI`` | Resolution used to convert mask units such as ``mm`` and ``cm`` to pixels. Default ``72``. |
         | ``reference_run`` | ``True`` or ``False`` switches reference runs on or off regardless of ``${REFERENCE_RUN}``. Default ``None`` (also given as ``none``): the variable decides. See `Compare Images`. |
 
@@ -182,10 +182,8 @@ class ImageCompare:
         self.dpi = _dpi(DPI) if DPI is not None else self.DEFAULT_DPI
         self.take_screenshots = take_screenshots
         self.show_diff = show_diff
-        self.screenshot_format = screenshot_format
+        self.screenshot_format = _format(screenshot_format)
         self.reference_run = reference_run
-        if not (self.screenshot_format == "jpg" or self.screenshot_format == "png"):
-            self.screenshot_format == "jpg"
 
     @keyword
     def compare_images(
@@ -217,6 +215,18 @@ class ImageCompare:
         - Transparent pixels are composited onto white, so the colour stored under fully transparent pixels does not matter.
         - Grayscale and 16-bit images are converted to 8-bit colour, and the EXIF orientation of photos is applied.
         - Only the first page or frame of multi-page files (e.g. TIFF) is compared.
+
+        *Logging.* Every comparison logs one line with the outcome, the difference score, the threshold, the
+        number of changed pixels and the elapsed time (or that the images are pixel-identical or differ in size).
+        Screenshots are written to the ``screenshots`` folder next to the log file and shown in the log:
+        - A failing comparison logs a side-by-side image with the changed regions outlined, and a blended image.
+          With ``show_diff`` it also logs the per-pixel difference.
+        - A comparison of images with different sizes logs one side-by-side image, padded to the same height.
+        - A passing comparison logs a side-by-side image only with ``take_screenshots``.
+
+        Screenshots are ``jpg`` (default) or ``png``, see ``screenshot_format``. A screenshot that can't be written is
+        reported as a warning. Under pabot the file names start with ``${PABOTQUEUEINDEX}-``; run pabot with
+        ``--artifacts jpg,png --artifactsinsubfolders`` so the screenshots are copied next to the merged log.
 
         *Reference runs* create and update reference images. A reference run is on when
         ``${REFERENCE_RUN}`` is true (e.g. ``--variable REFERENCE_RUN:True``); ``False``, ``no``, ``off``,
@@ -273,24 +283,20 @@ class ImageCompare:
             candidate = self._apply_masks(candidate, rects)
 
         try:
-            score = self.check_for_differences(reference, candidate, threshold)
-        except ComparisonFailed:
+            result = self.check_for_differences(reference, candidate, threshold)
+        except ComparisonFailed as error:
+            logger.info(f"Compare Images failed: {error} ({time.perf_counter() - tic:0.3f} s)")
             # Different dimensions or too small to analyse: in a reference run the candidate is the new baseline.
             if self._is_reference_run():
                 self._promote(test_image, reference_image, "differed")
                 return
             raise
-        if score > threshold:
+        logger.info(f"Compare Images {result['summary']} ({time.perf_counter() - tic:0.3f} s)")
+        if not result["similar"]:
             if self._is_reference_run():
                 self._promote(test_image, reference_image, "differed")
                 return
-            logger.info("The compared images are different")
             raise AssertionError("The compared images are different.")
-
-        logger.info("The compared images are equal")
-
-        toc = time.perf_counter()
-        logger.info(f"Visual Image comparison performed in {toc - tic:0.4f} seconds")
 
     @keyword
     def set_reference_run(self, reference_run: bool):
@@ -330,52 +336,51 @@ class ImageCompare:
             cv2.rectangle(masked, start, end, self.MASK_COLOR, -1)
         return masked
 
-    def get_images_with_highlighted_differences(self, thresh, reference, candidate, extension=10):
-        thresh = cv2.dilate(thresh, None, iterations=extension)
-        thresh = cv2.erode(thresh, None, iterations=extension)
-        cnts = grab_contours(cv2.findContours(thresh.copy(), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE))
+    def _labelled(self, image, label):
+        labelled = image.copy()
+        cv2.putText(
+            labelled,
+            label,
+            self.BOTTOM_LEFT_CORNER_OF_TEXT,
+            self.FONT,
+            self.FONT_SCALE,
+            self.FONT_COLOR,
+            self.LINE_TYPE,
+        )
+        return labelled
 
-        # loop over the contours
-        for c in cnts:
-            # compute the bounding box of the contour and then draw the
-            # bounding box on both input images to represent where the two
-            # images differ
-            (x, y, w, h) = cv2.boundingRect(c)
-            cv2.rectangle(reference, (x, y), (x + w, y + h), (0, 0, 255), 4)
-            cv2.rectangle(candidate, (x, y), (x + w, y + h), (0, 0, 255), 4)
-        return reference, candidate, cnts
+    def _log_image(self, image, suffix):
+        """Write ``image`` to the screenshot folder next to the log and log it as a link.
 
-    def get_diff_rectangle(self, thresh):
-        points = cv2.findNonZero(thresh)
-        (x, y, w, h) = cv2.boundingRect(points)
-        return x, y, w, h
-
-    def add_screenshot_to_log(self, image, suffix):
-        screenshot_name = str(str(uuid.uuid1()) + suffix + f".{self.screenshot_format}")
-        PABOTQUEUEINDEX = BuiltIn().get_variable_value("${PABOTQUEUEINDEX}", None)
-        if PABOTQUEUEINDEX is not None:
-            rel_screenshot_path = str(self.SCREENSHOT_DIRECTORY / f"{PABOTQUEUEINDEX}-{screenshot_name}")
-        else:
-            rel_screenshot_path = str(self.SCREENSHOT_DIRECTORY / screenshot_name)
-        abs_screenshot_path = str(self.log_dir / self.SCREENSHOT_DIRECTORY / screenshot_name)
-        self._create_directory(abs_screenshot_path)
-        if self.screenshot_format == "jpg":
-            cv2.imwrite(abs_screenshot_path, image, [int(cv2.IMWRITE_JPEG_QUALITY), 70])
-        else:
-            cv2.imwrite(abs_screenshot_path, image)
+        The file name (with the pabot prefix, if any) is built once and used both on disk and in the link.
+        If the image can't be written, a warning names the path and no link is logged.
+        """
+        prefix = ""
+        try:
+            pabot_index = BuiltIn().get_variable_value("${PABOTQUEUEINDEX}", None)
+        except RobotNotRunningError:
+            pabot_index = None
+        if pabot_index is not None:
+            prefix = f"{pabot_index}-"
+        relative = self.SCREENSHOT_DIRECTORY / f"{prefix}{uuid.uuid4()}{suffix}.{self.screenshot_format}"
+        target = Path(self.log_dir) / relative
+        params = [cv2.IMWRITE_JPEG_QUALITY, 70] if self.screenshot_format == "jpg" else []
+        try:
+            ok, data = cv2.imencode(f".{self.screenshot_format}", image, params)
+            if not ok:
+                raise OSError("encoding failed")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            # tofile instead of cv2.imwrite: works with non-ASCII paths on Windows.
+            data.tofile(str(target))
+        except (OSError, cv2.error) as error:
+            logger.warn(f"Could not write screenshot {target}: {error}")
+            return
+        link = relative.as_posix()
+        # Double quotes: pabot --artifacts only rewrites src="..." and href="..." links to the copied files.
         logger.info(
-            "<a href='"
-            + rel_screenshot_path
-            + "' target='_blank'><img src='"
-            + rel_screenshot_path
-            + "' style='width:50%; height: auto;'/></a>",
+            f'<a href="{link}" target="_blank"><img src="{link}" style="max-width:50%; height:auto;"/></a>',
             html=True,
         )
-
-    def _create_directory(self, path):
-        target_dir = os.path.dirname(path)
-        if not os.path.exists(target_dir):
-            os.makedirs(target_dir)
 
     @property
     def log_dir(self):
@@ -387,30 +392,38 @@ class ImageCompare:
         except RobotNotRunningError:
             return os.getcwd()
 
-    def overlay_two_images(self, image, overlay, ignore_color=[255, 255, 255]):
-        ignore_color = np.asarray(ignore_color)
-        mask = ~(overlay == ignore_color).all(-1)
-        # Or mask = (overlay!=ignore_color).any(-1)
-        out = image.copy()
-        out[mask] = image[mask] * 0.5 + overlay[mask] * 0.5
-        return out
+    def _log_side_by_side(self, reference, candidate, suffix):
+        self._log_image(
+            diff.concatenate_safely(
+                self._labelled(reference, self.REFERENCE_LABEL), self._labelled(candidate, self.CANDIDATE_LABEL)
+            ),
+            suffix,
+        )
 
     def check_for_differences(self, reference, candidate, threshold):
-        """Return the difference score ``1 - SSIM``; log the highlighted differences if it exceeds ``threshold``."""
+        """Compare two loaded images and log the screenshots.
+
+        Returns a dict with ``similar``, ``score`` (``1 - SSIM``), ``threshold``, ``changed_pixels`` and a
+        one-line ``summary``. Raises ``ComparisonFailed`` for different dimensions or differing images too
+        small for the similarity analysis.
+        """
         if reference.shape[0] != candidate.shape[0] or reference.shape[1] != candidate.shape[1]:
-            self.add_screenshot_to_log(reference, "_reference_page_1")
-            self.add_screenshot_to_log(candidate, "_candidate_page_1")
+            self._log_side_by_side(reference, candidate, "_dimensions")
             raise ComparisonFailed(
                 f"The compared images have different dimensions:\nreference:{reference.shape}\ncandidate:{candidate.shape}"
             )
 
-        if self.take_screenshots:
-            # Not necessary to take screenshots for every successful comparison
-            self.add_screenshot_to_log(np.concatenate((reference, candidate), axis=1), "_page_1_compare_concat")
-
         # Pixel-identical images (after masking) need no similarity analysis.
         if np.array_equal(reference, candidate):
-            return 0.0
+            if self.take_screenshots:
+                self._log_side_by_side(reference, candidate, "_compare_concat")
+            return {
+                "similar": True,
+                "score": 0.0,
+                "threshold": threshold,
+                "changed_pixels": 0,
+                "summary": "passed: the images are pixel-identical",
+            }
 
         if min(reference.shape[:2]) < ssim.WIN_SIZE:
             raise ComparisonFailed(
@@ -418,51 +431,36 @@ class ImageCompare:
                 f"got {reference.shape[1]}x{reference.shape[0]}."
             )
 
-        grayA = cv2.cvtColor(reference, cv2.COLOR_BGR2GRAY)
-        grayB = cv2.cvtColor(candidate, cv2.COLOR_BGR2GRAY)
-        # compute the Structural Similarity Index (SSIM) between the two
-        # images, ensuring that the difference image is returned
-        mean, diff = ssim.structural_similarity(grayA, grayB)
+        mean, _ = ssim.structural_similarity(
+            cv2.cvtColor(reference, cv2.COLOR_BGR2GRAY), cv2.cvtColor(candidate, cv2.COLOR_BGR2GRAY)
+        )
         score = 1 - mean
+        difference = diff.color_difference(reference, candidate)
+        changed_pixels = int(np.count_nonzero(difference))
+        similar = score <= threshold
+        outcome = "passed" if similar else "failed"
+        summary = f"{outcome}: difference score {score:.10f}, threshold {threshold}, {changed_pixels} changed pixels"
 
-        if score > threshold:
-            diff = (diff * 255).astype("uint8")
+        if not similar:
+            self._log_differences(reference, candidate, difference)
+        elif self.take_screenshots:
+            self._log_side_by_side(reference, candidate, "_compare_concat")
+        return {
+            "similar": similar,
+            "score": score,
+            "threshold": threshold,
+            "changed_pixels": changed_pixels,
+            "summary": summary,
+        }
 
-            thresh = cv2.threshold(diff, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)[1]
-
-            reference_with_rect, candidate_with_rect, cnts = self.get_images_with_highlighted_differences(
-                thresh, reference.copy(), candidate.copy(), extension=int(os.getenv("EXTENSION", 2))
-            )
-            blended_images = self.overlay_two_images(reference_with_rect, candidate_with_rect)
-
-            cv2.putText(
-                reference_with_rect,
-                self.REFERENCE_LABEL,
-                self.BOTTOM_LEFT_CORNER_OF_TEXT,
-                self.FONT,
-                self.FONT_SCALE,
-                self.FONT_COLOR,
-                self.LINE_TYPE,
-            )
-            cv2.putText(
-                candidate_with_rect,
-                self.CANDIDATE_LABEL,
-                self.BOTTOM_LEFT_CORNER_OF_TEXT,
-                self.FONT,
-                self.FONT_SCALE,
-                self.FONT_COLOR,
-                self.LINE_TYPE,
-            )
-
-            self.add_screenshot_to_log(
-                np.concatenate((reference_with_rect, candidate_with_rect), axis=1), "_page_1_rectangles_concat"
-            )
-            self.add_screenshot_to_log(blended_images, "_page_1_blended")
-
-            if self.show_diff:
-                self.add_screenshot_to_log(np.concatenate((diff, thresh), axis=1), "_page_1_diff")
-
-        return score
+    def _log_differences(self, reference, candidate, difference):
+        rects = diff.diff_rectangles(difference)
+        reference_with_rects = diff.highlight(reference, rects)
+        candidate_with_rects = diff.highlight(candidate, rects)
+        self._log_side_by_side(reference_with_rects, candidate_with_rects, "_rectangles_concat")
+        self._log_image(diff.blend(reference_with_rects, candidate_with_rects), "_blended")
+        if self.show_diff:
+            self._log_image(difference, "_diff")
 
 
 class ComparisonFailed(AssertionError):
@@ -470,6 +468,15 @@ class ComparisonFailed(AssertionError):
 
     # Robot Framework would otherwise prefix the message with "ComparisonFailed: ".
     ROBOT_SUPPRESS_NAME = True
+
+
+def _format(value):
+    """Return ``jpg`` or ``png`` for a screenshot format (``jpeg`` and a leading dot accepted), or raise ``ValueError``."""
+    screenshot_format = str(value).strip().lower().removeprefix(".")
+    screenshot_format = "jpg" if screenshot_format == "jpeg" else screenshot_format
+    if screenshot_format not in ("jpg", "png"):
+        raise ValueError(f"screenshot_format must be 'jpg' or 'png', got {value!r}")
+    return screenshot_format
 
 
 def _threshold(value):
@@ -503,12 +510,3 @@ def _dpi(value):
 def _warn_unknown(where, kwargs):
     for name in kwargs:
         logger.warn(f"{where}: unknown argument '{name}' is ignored.")
-
-
-def grab_contours(contours):
-    """Return the contour list of a ``cv2.findContours`` result (2 values on OpenCV 4/5, 3 on OpenCV 3)."""
-    if len(contours) == 2:
-        return contours[0]
-    if len(contours) == 3:
-        return contours[1]
-    raise ValueError(f"Unexpected cv2.findContours result with {len(contours)} values")

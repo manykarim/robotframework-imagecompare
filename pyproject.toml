@@ -41,6 +41,7 @@ dev = [
     "invoke",
     "coverage",
     "ruff",
+    "robotframework-pabot",
 ]
 
 [build-system]
@@ -67,13 +68,8 @@ include = ["*.py", "*.pyi", "**/pyproject.toml"]
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
-# Temporary: legacy findings in code that later OpenSpec changes rewrite.
-# - B015: the no-op screenshot format check (D10), fixed by fix-screenshot-logging.
-# - B006, B905, E712, E722, E501: legacy helpers and docstring tables reworked by
-#   fix-screenshot-logging, robust-mask-handling and fix-reference-run-semantics.
-# Fixing them here would change behaviour; remove entries as those changes land.
-"ImageCompare/CompareImage.py" = ["E501", "E722", "B006", "B905", "E712", "B015"]
-"ImageCompare/imagecompare.py" = ["E501", "E722", "B006", "B905", "E712", "B015"]
+# Libdoc tables and README lines in docstrings can't be wrapped.
+"ImageCompare/imagecompare.py" = ["E501"]
 
 [tool.coverage.run]
 source = ["ImageCompare"]
