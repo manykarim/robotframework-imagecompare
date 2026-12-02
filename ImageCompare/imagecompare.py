@@ -44,10 +44,22 @@ Library    ImageCompare
 *** Test Cases ***
 Compare two Images and ignore parts by using masks
     Compare Images    Reference.jpg    Candidate.jpg    placeholder_file=masks.json
+
+Mask the top and bottom 10 percent
+    Compare Images    Reference.jpg    Candidate.jpg    mask=top:10;bottom:10
 ```
-#### Different Mask Types to Ignore Parts When Comparing
-##### Areas, Coordinates
-```python
+
+Masks can be given in two arguments, and masks from both are applied:
+
+* `placeholder_file`: the path of a UTF-8 JSON file with one mask or a list of masks (or the masks as a dictionary or list).
+* `mask`: a JSON string, a dictionary, a list of dictionaries, or the shorthand `location:percent[;location:percent]`, e.g. `top:10;bottom:5`.
+
+Each masked area is filled with the same colour in both images, extended by 5 px on every side, before the images are compared.
+The format is the one used by [DocTest](https://github.com/manykarim/robotframework-doctestlibrary) (area and coordinates masks).
+
+#### Mask types
+
+```json
 [
     {
     "page": "1",
@@ -75,6 +87,17 @@ Compare two Images and ignore parts by using masks
     }
 ]
 ```
+
+* `area`: `percent` (0–100, default 10) of the image height (`location` `top` or `bottom`) or width (`left` or `right`).
+* `coordinates`: a rectangle `x`, `y`, `width`, `height` in `unit` `px` (default), `mm`, `cm`, `pt` or `in`.
+  Physical units are converted with the library or per-call `DPI` (default 72) and rounded to whole pixels.
+* `page`: `all` (default), or a page number. Images have one page, so masks for other pages are skipped.
+* `name`: optional, for your own reference.
+
+An unknown `type`, `location` or `unit`, a `percent` outside 0–100, missing coordinates, an invalid `page`,
+a missing or invalid placeholder file, or a mask string that is neither JSON nor shorthand fail the keyword
+with an error naming the mask, before anything is compared.
+
 ## More info will be added soon
 """
 
@@ -90,7 +113,7 @@ from robot.api import logger
 from robot.api.deco import keyword, library
 from robot.libraries.BuiltIn import BuiltIn, RobotNotRunningError
 
-from . import ssim
+from . import masks, ssim
 from .CompareImage import CompareImage
 from .version import __version__
 
@@ -99,6 +122,8 @@ from .version import __version__
 class ImageCompare:
     ROBOT_LIBRARY_VERSION = __version__
     DEFAULT_DPI = 72
+    MASK_MARGIN = 5
+    MASK_COLOR = (255, 0, 0)
     FONT = cv2.FONT_HERSHEY_SIMPLEX
     BOTTOM_LEFT_CORNER_OF_TEXT = (20, 60)
     FONT_SCALE = 0.7
@@ -146,8 +171,8 @@ class ImageCompare:
         self,
         reference_image: str,
         test_image: str,
-        placeholder_file: str | None = None,
-        mask: str | None = None,
+        placeholder_file: str | dict | list | None = None,
+        mask: str | dict | list | None = None,
         threshold: float | None = None,
         DPI: int | None = None,
         **kwargs,
@@ -158,8 +183,8 @@ class ImageCompare:
         (``1 - SSIM``) is not greater than the threshold.
 
         | = Argument = | = Description = |
-        | ``placeholder_file`` | JSON file with masks for areas to ignore. |
-        | ``mask`` | The same masks given as a JSON string. |
+        | ``placeholder_file`` | Path of a JSON file with masks for areas to ignore, or the masks as a dictionary or list. |
+        | ``mask`` | Masks as a JSON string, a dictionary, a list of dictionaries or the shorthand ``top:10;bottom:10``. Combined with ``placeholder_file``. |
         | ``threshold`` | Threshold for this call only, between ``0.0`` and ``1.0``. Default: the library ``threshold``. |
         | ``DPI`` | Resolution for mask units such as ``mm`` for this call only. Default: the library ``DPI`` (72). |
 
@@ -184,6 +209,8 @@ class ImageCompare:
         _warn_unknown("Compare Images", kwargs)
         threshold = self.threshold if threshold is None else _threshold(threshold)
         dpi = self.dpi if DPI is None else _dpi(DPI)
+        # Validate masks before anything is compared or saved as a new reference.
+        mask_list = masks.load_masks(placeholder_file, mask)
         reference_run = BuiltIn().get_variable_value("${REFERENCE_RUN}", False)
 
         if reference_run and (os.path.isfile(test_image) == True):
@@ -197,19 +224,17 @@ class ImageCompare:
         if os.path.isfile(test_image) is False:
             raise AssertionError(f"The candidate file does not exist: {test_image}")
 
-        reference_compare_image = CompareImage(
-            reference_image, placeholder_file=placeholder_file, DPI=dpi, mask=mask, role="reference"
-        )
-        candidate_compare_image = CompareImage(test_image, DPI=dpi, role="candidate")
+        reference = CompareImage(reference_image, role="reference").opencv_images[0]
+        candidate = CompareImage(test_image, role="candidate").opencv_images[0]
 
         tic = time.perf_counter()
-        if reference_compare_image.placeholders != []:
-            candidate_compare_image.placeholders = reference_compare_image.placeholders
-            reference = reference_compare_image.get_image_with_placeholders()[0]
-            candidate = candidate_compare_image.get_image_with_placeholders()[0]
-        else:
-            reference = reference_compare_image.opencv_images[0]
-            candidate = candidate_compare_image.opencv_images[0]
+        if mask_list:
+            # Rectangles come from the reference size and are applied to both images.
+            height, width = reference.shape[:2]
+            rects = masks.resolve(mask_list, width, height, dpi)
+            logger.info(f"Masked areas (px): {rects}")
+            reference = self._apply_masks(reference, rects)
+            candidate = self._apply_masks(candidate, rects)
 
         score = self.check_for_differences(reference, candidate, threshold)
         if score > threshold:
@@ -220,6 +245,16 @@ class ImageCompare:
 
         toc = time.perf_counter()
         logger.info(f"Visual Image comparison performed in {toc - tic:0.4f} seconds")
+
+    def _apply_masks(self, image, rects):
+        """Return a copy of ``image`` with each rectangle filled, extended by ``MASK_MARGIN`` on every side."""
+        masked = image.copy()
+        margin = self.MASK_MARGIN
+        for rect in rects:
+            start = (rect["x"] - margin, rect["y"] - margin)
+            end = (rect["x"] + rect["width"] + margin, rect["y"] + rect["height"] + margin)
+            cv2.rectangle(masked, start, end, self.MASK_COLOR, -1)
+        return masked
 
     def get_images_with_highlighted_differences(self, thresh, reference, candidate, extension=10):
         thresh = cv2.dilate(thresh, None, iterations=extension)

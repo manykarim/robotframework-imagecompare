@@ -44,10 +44,22 @@ Library    ImageCompare
 *** Test Cases ***
 Compare two Images and ignore parts by using masks
     Compare Images    Reference.jpg    Candidate.jpg    placeholder_file=masks.json
+
+Mask the top and bottom 10 percent
+    Compare Images    Reference.jpg    Candidate.jpg    mask=top:10;bottom:10
 ```
-#### Different Mask Types to Ignore Parts When Comparing
-##### Areas, Coordinates
-```python
+
+Masks can be given in two arguments, and masks from both are applied:
+
+* `placeholder_file`: the path of a UTF-8 JSON file with one mask or a list of masks (or the masks as a dictionary or list).
+* `mask`: a JSON string, a dictionary, a list of dictionaries, or the shorthand `location:percent[;location:percent]`, e.g. `top:10;bottom:5`.
+
+Each masked area is filled with the same colour in both images, extended by 5 px on every side, before the images are compared.
+The format is the one used by [DocTest](https://github.com/manykarim/robotframework-doctestlibrary) (area and coordinates masks).
+
+#### Mask types
+
+```json
 [
     {
     "page": "1",
@@ -75,4 +87,15 @@ Compare two Images and ignore parts by using masks
     }
 ]
 ```
+
+* `area`: `percent` (0–100, default 10) of the image height (`location` `top` or `bottom`) or width (`left` or `right`).
+* `coordinates`: a rectangle `x`, `y`, `width`, `height` in `unit` `px` (default), `mm`, `cm`, `pt` or `in`.
+  Physical units are converted with the library or per-call `DPI` (default 72) and rounded to whole pixels.
+* `page`: `all` (default), or a page number. Images have one page, so masks for other pages are skipped.
+* `name`: optional, for your own reference.
+
+An unknown `type`, `location` or `unit`, a `percent` outside 0–100, missing coordinates, an invalid `page`,
+a missing or invalid placeholder file, or a mask string that is neither JSON nor shorthand fail the keyword
+with an error naming the mask, before anything is compared.
+
 ## More info will be added soon

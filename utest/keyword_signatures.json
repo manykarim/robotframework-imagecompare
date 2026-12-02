@@ -16,13 +16,13 @@
       "default": "None",
       "kind": "POSITIONAL_OR_NAMED",
       "name": "placeholder_file",
-      "type": "Union[str, None]"
+      "type": "Union[str, dict, list, None]"
     },
     {
       "default": "None",
       "kind": "POSITIONAL_OR_NAMED",
       "name": "mask",
-      "type": "Union[str, None]"
+      "type": "Union[str, dict, list, None]"
     },
     {
       "default": "None",
