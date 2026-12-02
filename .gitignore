@@ -136,3 +136,4 @@ screenshots/
 .ruff_cache/
 site/
 results/
+.pabotsuitenames
