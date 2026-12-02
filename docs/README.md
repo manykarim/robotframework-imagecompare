@@ -10,9 +10,16 @@ See [Keyword Documentation](https://manykarim.github.io/robotframework-imagecomp
 
 ## Install robotframework-imagecompare
 
+Requires Python 3.11 or newer (every CPython version that has not reached end of life).
+Python 3.8–3.10 users can install the 0.2.x releases.
+
 ### Installation via `pip`
 
 * `pip install --upgrade robotframework-imagecompare`
+
+### Installation via `uv`
+
+* `uv add robotframework-imagecompare`
 
 ## Examples
 
@@ -36,9 +43,6 @@ Library    ImageCompare
 
 *** Test Cases ***
 Compare two Images and ignore parts by using masks
-    Compare Images    Reference.jpg    Candidate.jpg    placeholder_file=masks.json
-
-Compare two PDF Docments and ignore parts by using masks
     Compare Images    Reference.jpg    Candidate.jpg    placeholder_file=masks.json
 ```
 #### Different Mask Types to Ignore Parts When Comparing

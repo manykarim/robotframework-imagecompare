@@ -10,9 +10,16 @@ See [Keyword Documentation](https://manykarim.github.io/robotframework-imagecomp
 
 ## Install robotframework-imagecompare
 
+Requires Python 3.11 or newer (every CPython version that has not reached end of life).
+Python 3.8–3.10 users can install the 0.2.x releases.
+
 ### Installation via `pip`
 
 * `pip install --upgrade robotframework-imagecompare`
+
+### Installation via `uv`
+
+* `uv add robotframework-imagecompare`
 
 ## Examples
 
@@ -36,9 +43,6 @@ Library    ImageCompare
 
 *** Test Cases ***
 Compare two Images and ignore parts by using masks
-    Compare Images    Reference.jpg    Candidate.jpg    placeholder_file=masks.json
-
-Compare two PDF Docments and ignore parts by using masks
     Compare Images    Reference.jpg    Candidate.jpg    placeholder_file=masks.json
 ```
 #### Different Mask Types to Ignore Parts When Comparing
@@ -119,7 +123,7 @@ class ImageCompare:
 
     @keyword
     def compare_images(self, reference_image, test_image, **kwargs):
-        """Compares the documents/images ``reference_image`` and ``test_image``.
+        """Compares the images ``reference_image`` and ``test_image``.
 
         ``**kwargs`` can be used to add settings for ``placeholder_file``
 
@@ -131,9 +135,8 @@ class ImageCompare:
         Examples:
         | = Keyword =    |  = reference_image =  | = test_image =       |  = **kwargs = | = comment = |
         | Compare Images | reference.png | candidate.png |                              | #Performs a pixel comparison of both files |
-        | Compare Images | reference.png (not existing)  | candidate.png |              | #Will always return passed and save the candidate.pdf as reference.pdf |
+        | Compare Images | reference.png (not existing)  | candidate.png |              | #Will always return passed and save the candidate.png as reference.png |
         | Compare Images | reference.png | candidate.png | placeholder_file=mask.json   | #Performs a pixel comparison of both files and excludes some areas defined in mask.json |
-        | Compare Images | reference.pdf | candidate.pdf | contains_barcodes=${true}    | #Identified barcodes in documents and excludes those areas from visual comparison. The barcode data will be checked instead |
 
         """
         # print("Execute comparison")

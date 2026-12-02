@@ -17,8 +17,8 @@
 
 ## 3. Documentation cleanup (D15)
 
-- [ ] 3.1 Remove the `.pdf` and `contains_barcodes` rows from the `Compare Images` docstring and the "Compare two PDF Docments" example from the module docstring, state the supported Python versions in the install section; verify `grep -ri "pdf\|barcode" ImageCompare/imagecompare.py` finds nothing
-- [ ] 3.2 Run `uv run invoke readme` and add `utest/test_readme.py` asserting `docs/README.md` equals the module docstring; verify the test passes
+- [x] 3.1 Remove the `.pdf` and `contains_barcodes` rows from the `Compare Images` docstring and the "Compare two PDF Docments" example from the module docstring, state the supported Python versions in the install section; verify `grep -ri "pdf\|barcode" ImageCompare/imagecompare.py` finds nothing
+- [x] 3.2 Run `uv run invoke readme` and add `utest/test_readme.py` asserting `docs/README.md` equals the module docstring; verify the test passes
 
 ## 4. CI, release and docs workflows
 
