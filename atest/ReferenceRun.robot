@@ -17,7 +17,9 @@ Reference run creates a missing reference in a new directory
     Remove Directory    ${WORK}${/}new_dir_x    recursive=True
     Set Test Variable    ${REFERENCE_RUN}    True
     Default.Compare Images    ${WORK}${/}new_dir_x${/}ref_missing.png    ${TESTDATA}/Beach_left.png
-    File Should Exist    ${WORK}${/}new_dir_x${/}ref_missing.png
+    ${created}=    Get Binary File    ${WORK}${/}new_dir_x${/}ref_missing.png
+    ${candidate}=    Get Binary File    ${TESTDATA}/Beach_left.png
+    Should Be True    $created == $candidate
 
 Missing reference fails without a reference run
     Run Keyword And Expect Error    The reference file does not exist: *REFERENCE_RUN*

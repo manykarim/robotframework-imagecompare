@@ -131,6 +131,40 @@ def test_different_dimensions_are_promoted(robot_variables, reference_copy, writ
     assert "differed" in warnings[0]
 
 
+def test_unreadable_candidate_never_becomes_a_reference(robot_variables, tmp_path):
+    robot_variables["${REFERENCE_RUN}"] = "True"
+    candidate = tmp_path / "empty.png"
+    candidate.write_bytes(b"")
+    reference = tmp_path / "new" / "reference.png"
+    with pytest.raises(AssertionError, match="No image could be read from"):
+        ImageCompare().compare_images(str(reference), str(candidate))
+    assert not reference.exists()
+
+
+def test_masked_difference_leaves_reference_untouched(robot_variables, tmp_path, warnings):
+    robot_variables["${REFERENCE_RUN}"] = "True"
+    reference = tmp_path / "reference.png"
+    shutil.copyfile(TESTDATA / "Beach_left.png", reference)
+    os.utime(reference, (1_000_000_000, 1_000_000_000))
+    ImageCompare().compare_images(str(reference), str(TESTDATA / "Beach_date.png"), mask="top:10;bottom:10")
+    assert reference.stat().st_mtime == 1_000_000_000
+    assert warnings == []
+
+
+def test_tiny_differing_images(robot_variables, tmp_path, write_image, warnings):
+    import numpy as np
+
+    reference = tmp_path / "tiny.png"
+    shutil.copyfile(write_image("a.png", np.zeros((8, 8, 3), np.uint8)), reference)
+    candidate = write_image("b.png", np.full((8, 8, 3), 255, np.uint8))
+    with pytest.raises(AssertionError, match="^Images must be at least 11x11 pixels"):
+        ImageCompare().compare_images(str(reference), candidate)
+    robot_variables["${REFERENCE_RUN}"] = "True"
+    ImageCompare().compare_images(str(reference), candidate)
+    assert reference.read_bytes() == Path(candidate).read_bytes()
+    assert "differed" in warnings[0]
+
+
 def test_missing_candidate_never_promotes(robot_variables, reference_copy):
     robot_variables["${REFERENCE_RUN}"] = "True"
     with pytest.raises(AssertionError, match="The candidate file does not exist"):

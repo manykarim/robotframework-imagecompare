@@ -112,7 +112,8 @@ robot --variable REFERENCE_RUN:True tests/
 * Each created or replaced reference is logged as a warning.
 
 `REFERENCE_RUN:False` (or `no`, `off`, `0`) means a normal run. The `reference_run` import argument and the
-`Set Reference Run` keyword override the variable. Without a reference run, a missing reference fails the keyword.
+`Set Reference Run` keyword override the variable; `Set Reference Run` lasts until the end of the current test
+(the library has test scope). Without a reference run, a missing reference fails the keyword.
 
 ## More info will be added soon
 """
@@ -167,7 +168,7 @@ class ImageCompare:
         | ``show_diff`` | Also log the difference map of failing comparisons. Default ``False``. |
         | ``screenshot_format`` | ``jpg`` (default) or ``png``. |
         | ``DPI`` | Resolution used to convert mask units such as ``mm`` and ``cm`` to pixels. Default ``72``. |
-        | ``reference_run`` | ``True`` or ``False`` switches reference runs on or off regardless of ``${REFERENCE_RUN}``. Default ``None``: the variable decides. See `Compare Images`. |
+        | ``reference_run`` | ``True`` or ``False`` switches reference runs on or off regardless of ``${REFERENCE_RUN}``. Default ``None`` (also given as ``none``): the variable decides. See `Compare Images`. |
 
         Boolean arguments follow Robot Framework's rules: ``False``, ``no``, ``off``, ``0`` and ``none`` are false.
         Unknown arguments are ignored with a warning in the log.
@@ -250,6 +251,8 @@ class ImageCompare:
 
         if not os.path.isfile(reference_image):
             if self._is_reference_run():
+                # Only a readable image may become a reference.
+                CompareImage(test_image, role="candidate")
                 self._promote(test_image, reference_image, "did not exist")
                 return
             raise AssertionError(

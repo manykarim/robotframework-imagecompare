@@ -112,6 +112,7 @@ robot --variable REFERENCE_RUN:True tests/
 * Each created or replaced reference is logged as a warning.
 
 `REFERENCE_RUN:False` (or `no`, `off`, `0`) means a normal run. The `reference_run` import argument and the
-`Set Reference Run` keyword override the variable. Without a reference run, a missing reference fails the keyword.
+`Set Reference Run` keyword override the variable; `Set Reference Run` lasts until the end of the current test
+(the library has test scope). Without a reference run, a missing reference fails the keyword.
 
 ## More info will be added soon
